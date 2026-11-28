@@ -129,6 +129,19 @@ function formatQuantity(value: number) {
 
 export default function RestaurantePage() {
   const supabase = useMemo(() => createClient(), [])
+  const [editOrderId, setEditOrderId] =
+    useState<string | null>(null)
+
+  useEffect(() => {
+    const params =
+      new URLSearchParams(
+        window.location.search,
+      )
+
+    setEditOrderId(
+      params.get("edit_order"),
+    )
+  }, [])
 
   const [products, setProducts] = useState<RestaurantProduct[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
@@ -359,6 +372,164 @@ export default function RestaurantePage() {
 
     return () => window.clearTimeout(timer)
   }, [loadProducts])
+
+
+  useEffect(() => {
+    if (
+      !editOrderId ||
+      loading
+    ) {
+      return
+    }
+
+    let cancelled = false
+
+    async function loadOrderForEdit() {
+      setError("")
+
+      const {
+        data,
+        error: editError,
+      } = await supabase.rpc(
+        "get_restaurant_order_for_edit",
+        {
+          p_order_id:
+            editOrderId,
+        },
+      )
+
+      if (cancelled) return
+
+      if (editError) {
+        setError(
+          editError.message,
+        )
+        return
+      }
+
+      const order =
+        data as {
+          order_number: number
+          order_type:
+            | "table"
+            | "takeaway"
+          table_number:
+            | string
+            | null
+          notes:
+            | string
+            | null
+          items?: Array<{
+            id: string
+            product_id: string
+            variant_id: string
+            product_name: string
+            variant_name:
+              | string
+              | null
+            quantity: number
+            unit_price: number
+            fruit_selections:
+              FruitSelection[]
+            customization:
+              SaladCustomization | null
+          }>
+        }
+
+      const items =
+        Array.isArray(
+          order.items,
+        )
+          ? order.items
+          : []
+
+      setCart(
+        items.map(
+          (item) => ({
+            cart_key:
+              [
+                item.variant_id,
+                ...(item.fruit_selections ?? [])
+                  .map(
+                    (fruit) =>
+                      fruit.product_id,
+                  ),
+                item.customization
+                  ? JSON.stringify(
+                      item.customization,
+                    )
+                  : "",
+                item.id,
+              ]
+                .filter(Boolean)
+                .join(":"),
+
+            variant_id:
+              item.variant_id,
+
+            restaurant_product_id:
+              item.product_id,
+
+            product_name:
+              item.product_name,
+
+            variant_name:
+              item.variant_name ?? "",
+
+            quantity:
+              Number(
+                item.quantity || 0,
+              ),
+
+            unit_price:
+              Number(
+                item.unit_price || 0,
+              ),
+
+            fruit_selections:
+              Array.isArray(
+                item.fruit_selections,
+              )
+                ? item.fruit_selections
+                : [],
+
+            customization:
+              item.customization ??
+              null,
+          }),
+        ),
+      )
+
+      setTakeaway(
+        order.order_type ===
+          "takeaway",
+      )
+
+      setTableNumber(
+        order.table_number ?? "",
+      )
+
+      setNotes(
+        order.notes ?? "",
+      )
+
+      setCartOpen(true)
+
+      setMessage(
+        `Editando pedido #${order.order_number}`,
+      )
+    }
+
+    void loadOrderForEdit()
+
+    return () => {
+      cancelled = true
+    }
+  }, [
+    editOrderId,
+    loading,
+    supabase,
+  ])
 
   const categories = useMemo(() => {
     const availableCategories = Array.from(
@@ -897,40 +1068,62 @@ export default function RestaurantePage() {
 
     setSubmitting(true)
 
-    const { data, error: orderError } =
-      await supabase.rpc(
-        "create_restaurant_order",
-        {
-          p_order_type:
-            takeaway ? "takeaway" : "table",
-          p_table_number:
-            takeaway
-              ? null
-              : tableNumber.trim(),
-          p_notes:
-            notes.trim() || null,
-          p_items:
-            cart.map((item) => ({
-              variant_id:
-                item.variant_id,
-              quantity:
-                item.quantity,
-              fruit_selections:
-                item.fruit_selections.map(
-                  (fruit) => ({
-                    product_id:
-                      fruit.product_id,
-                    name:
-                      fruit.name,
-                    grams:
-                      fruit.grams,
-                  }),
-                ),
-              customization:
-                item.customization,
-            })),
-        },
-      )
+    const payloadItems =
+      cart.map((item) => ({
+        variant_id:
+          item.variant_id,
+        quantity:
+          item.quantity,
+        fruit_selections:
+          item.fruit_selections.map(
+            (fruit) => ({
+              product_id:
+                fruit.product_id,
+              name:
+                fruit.name,
+              grams:
+                fruit.grams,
+            }),
+          ),
+        customization:
+          item.customization,
+      }))
+
+    const {
+      data,
+      error: orderError,
+    } =
+      editOrderId
+        ? await supabase.rpc(
+            "update_restaurant_order",
+            {
+              p_order_id:
+                editOrderId,
+              p_notes:
+                notes.trim() ||
+                null,
+              p_items:
+                payloadItems,
+            },
+          )
+        : await supabase.rpc(
+            "create_restaurant_order",
+            {
+              p_order_type:
+                takeaway
+                  ? "takeaway"
+                  : "table",
+              p_table_number:
+                takeaway
+                  ? null
+                  : tableNumber.trim(),
+              p_notes:
+                notes.trim() ||
+                null,
+              p_items:
+                payloadItems,
+            },
+          )
 
     if (orderError) {
       setError(orderError.message)
@@ -948,6 +1141,12 @@ export default function RestaurantePage() {
     setTableNumber("")
     setTakeaway(false)
     setNotes("")
+
+    if (editOrderId) {
+      window.location.href =
+        "/pedidos"
+      return
+    }
 
     setMessage(
       `Pedido #${result.order_number} enviado correctamente.`,

@@ -165,9 +165,16 @@ export default function CajaPage() {
 
       supabase
         .from("sales")
-        .select("total, payment_method")
-        .eq("cash_register_id", openRegister.id)
-        .eq("status", "completed"),
+          .select(`
+            total,
+            payment_method,
+            payments:sale_payments (
+              payment_method,
+              amount
+            )
+          `)
+          .eq("cash_register_id", openRegister.id)
+          .eq("status", "completed"),
 
       supabase
         .from("cash_movements")
@@ -198,26 +205,73 @@ export default function CajaPage() {
 
     const sales = salesResponse.data ?? []
 
-    const cashSales = sales
-      .filter((sale) => sale.payment_method === "cash")
-      .reduce(
-        (total, sale) => total + Number(sale.total || 0),
-        0,
-      )
+    const salesByMethod = (
+      method:
+        | "cash"
+        | "card"
+        | "transfer",
+    ) => {
+      return sales.reduce(
+        (total, sale) => {
+          if (
+            sale.payment_method ===
+            "split"
+          ) {
+            const payments =
+              Array.isArray(
+                sale.payments,
+              )
+                ? sale.payments
+                : []
 
-    const cardSales = sales
-      .filter((sale) => sale.payment_method === "card")
-      .reduce(
-        (total, sale) => total + Number(sale.total || 0),
-        0,
-      )
+            return (
+              total +
+              payments
+                .filter(
+                  (payment) =>
+                    payment.payment_method ===
+                    method,
+                )
+                .reduce(
+                  (
+                    subtotal,
+                    payment,
+                  ) =>
+                    subtotal +
+                    Number(
+                      payment.amount || 0,
+                    ),
+                  0,
+                )
+            )
+          }
 
-    const transferSales = sales
-      .filter((sale) => sale.payment_method === "transfer")
-      .reduce(
-        (total, sale) => total + Number(sale.total || 0),
+          if (
+            sale.payment_method ===
+            method
+          ) {
+            return (
+              total +
+              Number(
+                sale.total || 0,
+              )
+            )
+          }
+
+          return total
+        },
         0,
       )
+    }
+
+    const cashSales =
+      salesByMethod("cash")
+
+    const cardSales =
+      salesByMethod("card")
+
+    const transferSales =
+      salesByMethod("transfer")
 
     const cashExpenses = (expensesResponse.data ?? []).reduce(
       (total, movement) =>

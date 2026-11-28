@@ -39,13 +39,25 @@ type Sale = {
   subtotal: number
   discount: number
   total: number
-  payment_method: "cash" | "card" | "transfer"
+  payment_method:
+    | "cash"
+    | "card"
+    | "transfer"
+    | "split"
   status: string
   payment_status: string
   sold_at: string
   ticket: {
     ticket_number: string
   } | null
+
+  payments?: {
+    payment_method:
+      | "cash"
+      | "card"
+      | "transfer"
+    amount: number
+  }[]
 }
 
 type SaleItem = {
@@ -77,6 +89,7 @@ function paymentLabel(method: string) {
   if (method === "cash") return "Efectivo"
   if (method === "card") return "Tarjeta"
   if (method === "transfer") return "Transferencia"
+  if (method === "split") return "Dividido"
 
   return method
 }
@@ -153,6 +166,10 @@ export default function VentasPage() {
         sold_at,
         ticket:tickets (
           ticket_number
+        ),
+        payments:sale_payments (
+          payment_method,
+          amount
         )
       `)
       .order("sold_at", {
@@ -220,18 +237,67 @@ export default function VentasPage() {
             sale.discount || 0,
           )
 
-          if (sale.payment_method === "cash") {
-            totals.cash += Number(sale.total || 0)
-          }
+          if (
+            sale.payment_method === "split"
+          ) {
+            const payments =
+              Array.isArray(
+                sale.payments,
+              )
+                ? sale.payments
+                : []
 
-          if (sale.payment_method === "card") {
-            totals.card += Number(sale.total || 0)
-          }
+            for (const payment of payments) {
+              const amount =
+                Number(
+                  payment.amount || 0,
+                )
 
-          if (sale.payment_method === "transfer") {
-            totals.transfer += Number(
-              sale.total || 0,
-            )
+              if (
+                payment.payment_method === "cash"
+              ) {
+                totals.cash += amount
+              }
+
+              if (
+                payment.payment_method === "card"
+              ) {
+                totals.card += amount
+              }
+
+              if (
+                payment.payment_method === "transfer"
+              ) {
+                totals.transfer += amount
+              }
+            }
+          } else {
+            if (
+              sale.payment_method === "cash"
+            ) {
+              totals.cash +=
+                Number(
+                  sale.total || 0,
+                )
+            }
+
+            if (
+              sale.payment_method === "card"
+            ) {
+              totals.card +=
+                Number(
+                  sale.total || 0,
+                )
+            }
+
+            if (
+              sale.payment_method === "transfer"
+            ) {
+              totals.transfer +=
+                Number(
+                  sale.total || 0,
+                )
+            }
           }
         }
 
@@ -521,6 +587,10 @@ export default function VentasPage() {
                 <option value="card">Tarjeta</option>
                 <option value="transfer">
                   Transferencia
+                </option>
+
+                <option value="split">
+                  Dividido
                 </option>
               </select>
 

@@ -14,13 +14,21 @@ import {
   Landmark,
   Loader2,
   PackageCheck,
+  Pencil,
+  Printer,
   ReceiptText,
   RefreshCw,
   Utensils,
+  Trash2,
   X,
 } from "lucide-react"
 
 import { AppShell } from "@/components/layout/app-shell"
+import {
+  TicketBranding,
+  TicketFooter,
+} from "@/components/tickets/ticket-branding"
+import { useBusinessSettings } from "@/hooks/use-business-settings"
 import { createClient } from "@/lib/supabase/client"
 import WaiterRequests from "@/components/orders/waiter-requests"
 
@@ -142,6 +150,7 @@ function statusClasses(status: OrderStatus) {
 
 export default function PedidosPage() {
   const supabase = useMemo(() => createClient(), [])
+  const { settings } = useBusinessSettings()
 
   const [orders, setOrders] =
     useState<RestaurantOrder[]>([])
@@ -159,12 +168,24 @@ export default function PedidosPage() {
     useState<string | null>(null)
 
   const [paymentMethod, setPaymentMethod] =
-    useState<"cash" | "card" | "transfer">(
-      "cash",
-    )
+    useState<
+      "cash" | "card" | "transfer" | "split"
+    >("cash")
 
   const [cashReceived, setCashReceived] =
     useState("")
+
+  const [splitCash, setSplitCash] =
+    useState("")
+
+  const [splitCard, setSplitCard] =
+    useState("")
+
+  const [splitTransfer, setSplitTransfer] =
+    useState("")
+
+  const [printGroup, setPrintGroup] =
+    useState<OrderGroup | null>(null)
 
   const [charging, setCharging] =
     useState(false)
@@ -319,6 +340,39 @@ export default function PedidosPage() {
         )
       : 0
 
+  const splitCashAmount =
+    Math.max(
+      0,
+      Number(splitCash) || 0,
+    )
+
+  const splitCardAmount =
+    Math.max(
+      0,
+      Number(splitCard) || 0,
+    )
+
+  const splitTransferAmount =
+    Math.max(
+      0,
+      Number(splitTransfer) || 0,
+    )
+
+  const splitTotal =
+    splitCashAmount +
+    splitCardAmount +
+    splitTransferAmount
+
+  const splitRemaining =
+    checkoutGroup
+      ? Number(
+          (
+            checkoutGroup.total -
+            splitTotal
+          ).toFixed(2),
+        )
+      : 0
+
   async function updateStatus(
     orderId: string,
     status: OrderStatus,
@@ -353,6 +407,44 @@ export default function PedidosPage() {
     setError("")
   }
 
+  function editOrder(
+    order: RestaurantOrder,
+  ) {
+    window.location.href =
+      `/ordenar?edit_order=${order.id}`
+  }
+
+  async function cancelOrder(
+    order: RestaurantOrder,
+  ) {
+    const confirmed =
+      window.confirm(
+        `¿Cancelar el pedido #${order.order_number}? El pedido desaparecerá y no se cobrará.`,
+      )
+
+    if (!confirmed) return
+
+    setError("")
+
+    const {
+      error: cancelError,
+    } = await supabase.rpc(
+      "cancel_restaurant_order",
+      {
+        p_order_id: order.id,
+      },
+    )
+
+    if (cancelError) {
+      setError(
+        cancelError.message,
+      )
+      return
+    }
+
+    await loadOrders(true)
+  }
+
   async function chargeGroup() {
     if (
       !checkoutGroup ||
@@ -372,9 +464,33 @@ export default function PedidosPage() {
       return
     }
 
+    if (
+      paymentMethod === "split" &&
+      Math.abs(splitRemaining) > 0.009
+    ) {
+      if (splitRemaining > 0) {
+        setError(
+          `Faltan ${money(
+            splitRemaining,
+          )} por registrar.`,
+        )
+      } else {
+        setError(
+          `Los pagos exceden el total por ${money(
+            Math.abs(
+              splitRemaining,
+            ),
+          )}.`,
+        )
+      }
+
+      return
+    }
+
     const allItems =
       checkoutGroup.orders.flatMap(
-        (order) => order.items,
+        (order) =>
+          order.items,
       )
 
     if (allItems.length === 0) {
@@ -384,49 +500,125 @@ export default function PedidosPage() {
       return
     }
 
+    const saleItems =
+      allItems.map(
+        (item) => ({
+          variant_id:
+            item.variant_id,
+          quantity:
+            item.quantity,
+          fruit_selections:
+            (
+              item.fruit_selections ??
+              []
+            ).map(
+              (fruit) =>
+                fruit.product_id,
+            ),
+        }),
+      )
+
+    const notes =
+      checkoutGroup.orderType ===
+      "table"
+        ? `${checkoutGroup.label} · Pedidos ${checkoutGroup.orders
+            .map(
+              (order) =>
+                `#${order.order_number}`,
+            )
+            .join(", ")}`
+        : `Pedido ${checkoutGroup.label}`
+
     setCharging(true)
     setError("")
 
-    const {
-      data,
-      error: saleError,
-    } = await supabase.rpc(
-      "register_restaurant_sale",
-      {
-        p_items: allItems.map(
-          (item) => ({
-            variant_id:
-              item.variant_id,
-            quantity:
-              item.quantity,
-            fruit_selections:
-              (
-                item.fruit_selections ??
-                []
-              ).map(
-                (fruit) =>
-                  fruit.product_id,
+    let data
+    let saleError
+
+    if (
+      paymentMethod === "split"
+    ) {
+      const payments = [
+        {
+          payment_method:
+            "cash",
+          amount:
+            Number(
+              splitCashAmount.toFixed(
+                2,
               ),
-          }),
-        ),
-        p_payment_method:
-          paymentMethod,
-        p_discount: 0,
-        p_notes:
-          checkoutGroup.orderType ===
-          "table"
-            ? `${checkoutGroup.label} · Pedidos ${checkoutGroup.orders
-                .map(
-                  (order) =>
-                    `#${order.order_number}`,
-                )
-                .join(", ")}`
-            : `Pedido ${checkoutGroup.label}`,
-      },
-    )
+            ),
+        },
+        {
+          payment_method:
+            "card",
+          amount:
+            Number(
+              splitCardAmount.toFixed(
+                2,
+              ),
+            ),
+        },
+        {
+          payment_method:
+            "transfer",
+          amount:
+            Number(
+              splitTransferAmount.toFixed(
+                2,
+              ),
+            ),
+        },
+      ].filter(
+        (payment) =>
+          payment.amount > 0,
+      )
+
+      const response =
+        await supabase.rpc(
+          "register_restaurant_split_sale",
+          {
+            p_items:
+              saleItems,
+            p_payments:
+              payments,
+            p_discount: 0,
+            p_notes:
+              notes,
+          },
+        )
+
+      data =
+        response.data
+
+      saleError =
+        response.error
+    } else {
+      const response =
+        await supabase.rpc(
+          "register_restaurant_sale",
+          {
+            p_items:
+              saleItems,
+            p_payment_method:
+              paymentMethod,
+            p_discount: 0,
+            p_notes:
+              notes,
+          },
+        )
+
+      data =
+        response.data
+
+      saleError =
+        response.error
+    }
 
     if (saleError) {
-      setError(saleError.message)
+      setError(
+        saleError.message,
+      )
       setCharging(false)
       return
     }
@@ -436,21 +628,45 @@ export default function PedidosPage() {
 
     const orderIds =
       checkoutGroup.orders.map(
-        (order) => order.id,
+        (order) =>
+          order.id,
       )
 
-    const {
-      error: orderUpdateError,
-    } = await supabase.rpc(
-      "close_restaurant_orders",
-      {
-        p_order_ids: orderIds,
-        p_payment_method:
-          paymentMethod,
-        p_sale_id:
-          sale.sale_id,
-      },
-    )
+    let orderUpdateError
+
+    if (
+      paymentMethod === "split"
+    ) {
+      const response =
+        await supabase.rpc(
+          "close_restaurant_orders_split",
+          {
+            p_order_ids:
+              orderIds,
+            p_sale_id:
+              sale.sale_id,
+          },
+        )
+
+      orderUpdateError =
+        response.error
+    } else {
+      const response =
+        await supabase.rpc(
+          "close_restaurant_orders",
+          {
+            p_order_ids:
+              orderIds,
+            p_payment_method:
+              paymentMethod,
+            p_sale_id:
+              sale.sale_id,
+          },
+        )
+
+      orderUpdateError =
+        response.error
+    }
 
     if (orderUpdateError) {
       setError(
@@ -462,6 +678,9 @@ export default function PedidosPage() {
 
     setCheckoutKey(null)
     setCashReceived("")
+    setSplitCash("")
+    setSplitCard("")
+    setSplitTransfer("")
     setPaymentMethod("cash")
     setCharging(false)
 
@@ -608,7 +827,7 @@ export default function PedidosPage() {
                                 >
                                   <div>
                                     <p className="text-sm font-medium text-[#172018]">
-                                      {item.quantity} × {item.product_name}
+                                      {item.quantity} × {item.product_name} · {money(item.unit_price)} c/u
                                     </p>
 
                                     {item.variant_name && (
@@ -647,6 +866,29 @@ export default function PedidosPage() {
                           )}
 
                           <div className="mt-4 flex flex-wrap gap-2">
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                editOrder(order)
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce2d9] bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Editar pedido
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void cancelOrder(order)
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Cancelar pedido
+                            </button>
+
                             {order.status === "pending" && (
                               <button
                                 type="button"
@@ -696,7 +938,21 @@ export default function PedidosPage() {
                       </span>
                     </div>
 
-                    <button
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPrintGroup(
+                            group,
+                          )
+                        }
+                        className="flex h-13 w-full items-center justify-center gap-2 rounded-xl border border-[#102019] bg-white px-4 py-3 text-sm font-semibold text-[#102019]"
+                      >
+                        <Printer className="h-5 w-5" />
+                        Imprimir cuenta
+                      </button>
+
+                      <button
                       type="button"
                       onClick={() =>
                         openCheckout(group)
@@ -706,6 +962,7 @@ export default function PedidosPage() {
                       <Banknote className="h-5 w-5" />
                       Cobrar {group.label}
                     </button>
+                    </div>
                   </div>
                 </section>
               ),
@@ -713,6 +970,169 @@ export default function PedidosPage() {
           </div>
         )}
       </div>
+
+      {printGroup && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-4 print:static print:block print:bg-white print:p-0">
+          <style>{`
+            @media print {
+              body * {
+                visibility: hidden !important;
+              }
+
+              #restaurant-precheck,
+              #restaurant-precheck * {
+                visibility: visible !important;
+              }
+
+              #restaurant-precheck {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 80mm !important;
+                max-width: 80mm !important;
+                margin: 0 !important;
+                padding: 4mm !important;
+                background: white !important;
+              }
+
+              @page {
+                size: 80mm auto;
+                margin: 0;
+              }
+            }
+          `}</style>
+
+          <section
+            id="restaurant-precheck"
+            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[24px] bg-white p-6 text-black shadow-2xl print:max-h-none print:overflow-visible print:rounded-none print:shadow-none"
+          >
+            <div className="mb-4 flex justify-end print:hidden">
+              <button
+                type="button"
+                onClick={() =>
+                  setPrintGroup(null)
+                }
+                className="rounded-xl border border-[#dce2d9] p-2 text-slate-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <TicketBranding
+              settings={settings}
+            />
+
+            <div className="my-5 border-y border-dashed border-black py-3 text-sm">
+              <p className="text-center text-base font-bold">
+                CUENTA
+              </p>
+
+              <p className="mt-2">
+                {printGroup.label}
+              </p>
+
+              <p>
+                Pedido(s):{" "}
+                {printGroup.orders
+                  .map(
+                    (order) =>
+                      `#${order.order_number}`,
+                  )
+                  .join(", ")}
+              </p>
+
+              <p>
+                Fecha:{" "}
+                {new Date().toLocaleString(
+                  "es-MX",
+                )}
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {printGroup.orders
+                .flatMap(
+                  (order) =>
+                    order.items,
+                )
+                .map((item) => (
+                  <div
+                    key={item.id}
+                    className="border-b border-dashed border-slate-300 pb-2"
+                  >
+                    <div className="flex justify-between gap-4 text-sm">
+                      <span>
+                        {item.quantity} ×{" "}
+                        {item.product_name}
+                      </span>
+
+                      <strong>
+                        {money(
+                          item.line_total,
+                        )}
+                      </strong>
+                    </div>
+
+                    <p className="mt-1 text-xs">
+                      {item.variant_name &&
+                        `${item.variant_name} · `}
+                      {money(
+                        item.unit_price,
+                      )} c/u
+                    </p>
+
+                    {item.fruit_selections.length > 0 && (
+                      <p className="mt-1 text-xs">
+                        {item.fruit_selections
+                          .map(
+                            (fruit) =>
+                              fruit.name ||
+                              fruit.product_id,
+                          )
+                          .join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                ))}
+            </div>
+
+            <div className="mt-5 border-t border-dashed border-black pt-4">
+              <div className="flex justify-between text-lg font-bold">
+                <span>
+                  Total a pagar
+                </span>
+
+                <span>
+                  {money(
+                    printGroup.total,
+                  )}
+                </span>
+              </div>
+
+              <p className="mt-3 text-center text-xs">
+                Cuenta pendiente de pago
+              </p>
+            </div>
+
+            <div className="mt-5">
+              <TicketFooter
+                settings={settings}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                window.print()
+              }
+              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102019] font-semibold text-white print:hidden"
+            >
+              <Printer className="h-5 w-5" />
+              Imprimir cuenta
+            </button>
+          </section>
+        </div>
+      )}
 
       {checkoutGroup && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4">
@@ -765,7 +1185,7 @@ export default function PedidosPage() {
               Método de pago
             </p>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -810,7 +1230,24 @@ export default function PedidosPage() {
                 }`}
               >
                 <Landmark className="h-5 w-5" />
-                Transfer.
+                Transferencia
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setPaymentMethod(
+                    "split",
+                  )
+                }
+                className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border text-xs font-semibold ${
+                  paymentMethod === "split"
+                    ? "border-[#102019] bg-[#102019] text-white"
+                    : "border-[#dce2d9] text-slate-600"
+                }`}
+              >
+                <ReceiptText className="h-5 w-5" />
+                Dividir cuenta
               </button>
             </div>
 
@@ -851,7 +1288,110 @@ export default function PedidosPage() {
               </div>
             )}
 
-            <button
+                        {paymentMethod === "split" && (
+              <div className="mt-5 space-y-3 rounded-2xl border border-[#dce2d9] bg-[#f8f9f6] p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Dividir pago
+                </p>
+
+                <div>
+                  <label className="text-xs text-slate-500">
+                    Efectivo
+                  </label>
+
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={splitCash}
+                    onChange={(event) =>
+                      setSplitCash(
+                        event.target.value,
+                      )
+                    }
+                    className="mt-1 h-11 w-full rounded-xl border border-[#dce2d9] bg-white px-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-500">
+                    Tarjeta
+                  </label>
+
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={splitCard}
+                    onChange={(event) =>
+                      setSplitCard(
+                        event.target.value,
+                      )
+                    }
+                    className="mt-1 h-11 w-full rounded-xl border border-[#dce2d9] bg-white px-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-500">
+                    Transferencia
+                  </label>
+
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={splitTransfer}
+                    onChange={(event) =>
+                      setSplitTransfer(
+                        event.target.value,
+                      )
+                    }
+                    className="mt-1 h-11 w-full rounded-xl border border-[#dce2d9] bg-white px-3"
+                  />
+                </div>
+
+                <div className="border-t border-[#dce2d9] pt-3 text-sm">
+                  <div className="flex justify-between">
+                    <span>
+                      Registrado
+                    </span>
+
+                    <strong>
+                      {money(
+                        splitTotal,
+                      )}
+                    </strong>
+                  </div>
+
+                  <div className="mt-1 flex justify-between">
+                    <span>
+                      {splitRemaining >= 0
+                        ? "Falta"
+                        : "Excede"}
+                    </span>
+
+                    <strong
+                      className={
+                        Math.abs(
+                          splitRemaining,
+                        ) < 0.01
+                          ? "text-emerald-700"
+                          : "text-red-700"
+                      }
+                    >
+                      {money(
+                        Math.abs(
+                          splitRemaining,
+                        ),
+                      )}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+<button
               type="button"
               disabled={charging}
               onClick={() =>
