@@ -11,12 +11,14 @@ import {
   CheckCircle2,
   CreditCard,
   Loader2,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   Smartphone,
   TrendingDown,
   WalletCards,
+  X,
 } from "lucide-react"
 
 import { AppShell } from "@/components/layout/app-shell"
@@ -37,6 +39,7 @@ type Expense = {
   expense_date: string
   notes: string | null
   category: {
+    id: string
     name: string
   } | null
   user: {
@@ -148,6 +151,30 @@ export default function GastosPage() {
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
 
+  const [editingExpense, setEditingExpense] =
+    useState<Expense | null>(null)
+
+  const [editCategoryId, setEditCategoryId] =
+    useState("")
+
+  const [editAmount, setEditAmount] =
+    useState("")
+
+  const [editDescription, setEditDescription] =
+    useState("")
+
+  const [editPaymentMethod, setEditPaymentMethod] =
+    useState("cash")
+
+  const [editExpenseDate, setEditExpenseDate] =
+    useState("")
+
+  const [editNotes, setEditNotes] =
+    useState("")
+
+  const [savingEdit, setSavingEdit] =
+    useState(false)
+
   const loadData = useCallback(async () => {
     setLoading(true)
     setError("")
@@ -169,6 +196,7 @@ export default function GastosPage() {
             expense_date,
             notes,
             category:expense_categories (
+              id,
               name
             ),
             user:profiles!expenses_created_by_fkey (
@@ -395,6 +423,150 @@ export default function GastosPage() {
     await loadData()
     await loadRecurringExpenses()
     setSubmitting(false)
+  }
+
+  function openEditExpense(
+    expense: Expense,
+  ) {
+    setEditingExpense(expense)
+
+    setEditCategoryId(
+      expense.category?.id ?? "",
+    )
+
+    setEditAmount(
+      String(expense.amount),
+    )
+
+    setEditDescription(
+      expense.description,
+    )
+
+    setEditPaymentMethod(
+      expense.payment_method,
+    )
+
+    setEditExpenseDate(
+      expense.expense_date
+        .slice(0, 10),
+    )
+
+    setEditNotes(
+      expense.notes ?? "",
+    )
+
+    setError("")
+    setMessage("")
+  }
+
+  function closeEditExpense() {
+    if (savingEdit) return
+
+    setEditingExpense(null)
+    setEditCategoryId("")
+    setEditAmount("")
+    setEditDescription("")
+    setEditPaymentMethod("cash")
+    setEditExpenseDate("")
+    setEditNotes("")
+  }
+
+  async function saveEditedExpense() {
+    if (!editingExpense) return
+
+    setError("")
+    setMessage("")
+
+    const numericAmount =
+      Number(editAmount)
+
+    if (!editCategoryId) {
+      setError(
+        "Selecciona una categoría.",
+      )
+      return
+    }
+
+    if (
+      !editDescription.trim()
+    ) {
+      setError(
+        "La descripción es obligatoria.",
+      )
+      return
+    }
+
+    if (
+      !Number.isFinite(
+        numericAmount,
+      ) ||
+      numericAmount <= 0
+    ) {
+      setError(
+        "El importe debe ser mayor a cero.",
+      )
+      return
+    }
+
+    if (!editExpenseDate) {
+      setError(
+        "Selecciona una fecha.",
+      )
+      return
+    }
+
+    setSavingEdit(true)
+
+    const dateValue =
+      new Date(
+        `${editExpenseDate}T12:00:00`,
+      ).toISOString()
+
+    const {
+      error: updateError,
+    } = await supabase.rpc(
+      "update_expense",
+      {
+        p_expense_id:
+          editingExpense.id,
+
+        p_category_id:
+          editCategoryId,
+
+        p_amount:
+          numericAmount,
+
+        p_description:
+          editDescription.trim(),
+
+        p_payment_method:
+          editPaymentMethod,
+
+        p_notes:
+          editNotes.trim() ||
+          null,
+
+        p_expense_date:
+          dateValue,
+      },
+    )
+
+    if (updateError) {
+      setError(
+        updateError.message,
+      )
+      setSavingEdit(false)
+      return
+    }
+
+    setMessage(
+      `Gasto "${editDescription.trim()}" actualizado correctamente.`,
+    )
+
+    setEditingExpense(null)
+    setSavingEdit(false)
+
+    await loadData()
   }
 
   async function payRecurringExpense(item: RecurringExpense) {
@@ -786,6 +958,10 @@ export default function GastosPage() {
                     <th className="px-6 py-4 text-right">
                       Importe
                     </th>
+
+                    <th className="px-5 py-3.5">
+                      Acciones
+                    </th>
                   </tr>
                 </thead>
 
@@ -833,13 +1009,28 @@ export default function GastosPage() {
                       <td className="px-6 py-4 text-right font-semibold text-red-700">
                         {money(expense.amount)}
                       </td>
+
+                      <td className="px-5 py-3.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openEditExpense(
+                              expense,
+                            )
+                          }
+                          className="inline-flex h-9 items-center gap-2 rounded-xl border border-[#dce2d9] bg-white px-3 text-xs font-medium text-slate-700 hover:bg-[#f5f7f3]"
+                        >
+                          <Pencil className="h-4 w-4" />
+                          Editar
+                        </button>
+                      </td>
                     </tr>
                   ))}
 
                   {filteredExpenses.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className="px-5 py-14 text-center text-sm text-slate-500"
                       >
                         No se encontraron gastos.
@@ -852,6 +1043,196 @@ export default function GastosPage() {
           )}
         </article>
       </section>
+
+      {editingExpense && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+          <section className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-[24px] bg-white shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#e6eae4] bg-white px-6 py-5">
+              <div>
+                <p className="text-sm text-slate-500">
+                  Historial de gastos
+                </p>
+
+                <h2 className="mt-1 text-xl font-semibold">
+                  Editar gasto
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={
+                  closeEditExpense
+                }
+                className="rounded-xl border border-[#dce2d9] p-2 text-slate-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-5 p-6">
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-slate-500">
+                  Categoría
+                </p>
+
+                <select
+                  value={
+                    editCategoryId
+                  }
+                  onChange={(event) =>
+                    setEditCategoryId(
+                      event.target.value,
+                    )
+                  }
+                  className="h-11 w-full rounded-xl border border-[#dce2d9] bg-white px-3 text-sm"
+                >
+                  <option value="">
+                    Selecciona una categoría
+                  </option>
+
+                  {categories.map(
+                    (category) => (
+                      <option
+                        key={
+                          category.id
+                        }
+                        value={
+                          category.id
+                        }
+                      >
+                        {
+                          category.name
+                        }
+                      </option>
+                    ),
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-slate-500">
+                  Descripción
+                </p>
+
+                <Input
+                  value={
+                    editDescription
+                  }
+                  onChange={(event) =>
+                    setEditDescription(
+                      event.target.value,
+                    )
+                  }
+                />
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-slate-500">
+                  Importe
+                </p>
+
+                <Input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={
+                    editAmount
+                  }
+                  onChange={(event) =>
+                    setEditAmount(
+                      event.target.value,
+                    )
+                  }
+                  className="h-12 text-lg"
+                />
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-slate-500">
+                  Método de pago
+                </p>
+
+                <select
+                  value={
+                    editPaymentMethod
+                  }
+                  onChange={(event) =>
+                    setEditPaymentMethod(
+                      event.target.value,
+                    )
+                  }
+                  className="h-11 w-full rounded-xl border border-[#dce2d9] bg-white px-3 text-sm"
+                >
+                  <option value="cash">
+                    Efectivo
+                  </option>
+
+                  <option value="card">
+                    Tarjeta
+                  </option>
+
+                  <option value="transfer">
+                    Transferencia
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-slate-500">
+                  Fecha
+                </p>
+
+                <Input
+                  type="date"
+                  value={
+                    editExpenseDate
+                  }
+                  onChange={(event) =>
+                    setEditExpenseDate(
+                      event.target.value,
+                    )
+                  }
+                />
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-slate-500">
+                  Observaciones
+                </p>
+
+                <Input
+                  value={
+                    editNotes
+                  }
+                  onChange={(event) =>
+                    setEditNotes(
+                      event.target.value,
+                    )
+                  }
+                  placeholder="Opcional"
+                />
+              </div>
+
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() =>
+                  void saveEditedExpense()
+                }
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#102019] text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {savingEdit ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <Pencil className="h-5 w-5" />
+                )}
+
+                Guardar cambios
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       <section className="mt-4 rounded-2xl border border-[#dde2da] bg-white p-5 shadow-sm">
         <h2 className="text-lg font-semibold">

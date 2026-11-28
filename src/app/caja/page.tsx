@@ -177,11 +177,13 @@ export default function CajaPage() {
           .eq("status", "completed"),
 
       supabase
-        .from("cash_movements")
+        .from("expenses")
         .select("amount")
-        .eq("cash_register_id", openRegister.id)
-        .eq("movement_type", "expense")
-        .eq("payment_method", "cash"),
+        .eq("payment_method", "cash")
+        .gte(
+          "expense_date",
+          openRegister.opened_at,
+        ),
 
       supabase
         .from("cash_movements")

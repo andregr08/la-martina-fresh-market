@@ -84,6 +84,8 @@ export default function CortesPage() {
   const supabase = useMemo(() => createClient(), [])
 
   const [registers, setRegisters] = useState<CashRegister[]>([])
+  const [salesByRegister, setSalesByRegister] =
+    useState<Record<string, number>>({})
   const [selectedRegister, setSelectedRegister] =
     useState<CashRegister | null>(null)
   const [movements, setMovements] = useState<CashMovement[]>([])
@@ -123,7 +125,74 @@ export default function CortesPage() {
       return
     }
 
-    setRegisters((data ?? []) as unknown as CashRegister[])
+    const loadedRegisters =
+      (data ?? []) as unknown as CashRegister[]
+
+    setRegisters(loadedRegisters)
+
+    const registerIds =
+      loadedRegisters.map(
+        (register) =>
+          register.id,
+      )
+
+    if (registerIds.length === 0) {
+      setSalesByRegister({})
+      setLoading(false)
+      return
+    }
+
+    const {
+      data: salesData,
+      error: salesError,
+    } = await supabase
+      .from("sales")
+      .select(
+        "cash_register_id, total",
+      )
+      .in(
+        "cash_register_id",
+        registerIds,
+      )
+      .eq(
+        "status",
+        "completed",
+      )
+
+    if (salesError) {
+      setError(
+        salesError.message,
+      )
+      setLoading(false)
+      return
+    }
+
+    const totals:
+      Record<string, number> = {}
+
+    for (
+      const sale
+      of salesData ?? []
+    ) {
+      const registerId =
+        sale.cash_register_id
+
+      if (!registerId) continue
+
+      totals[registerId] =
+        (
+          totals[registerId] ??
+          0
+        ) +
+        Number(
+          sale.total || 0,
+        )
+    }
+
+    setSalesByRegister(
+      totals,
+    )
+
     setLoading(false)
   }, [supabase])
 
@@ -154,37 +223,66 @@ export default function CortesPage() {
   }, [registers, search, statusFilter])
 
   const summary = useMemo(() => {
-    return registers.reduce(
-      (totals, register) => {
-        totals.count += 1
+    const open =
+      registers.filter(
+        (register) =>
+          register.status ===
+          "open",
+      ).length
 
-        if (register.status === "open") {
-          totals.open += 1
-        } else {
-          totals.closed += 1
-        }
+    const latestClosed =
+      registers.find(
+        (register) =>
+          register.status ===
+          "closed",
+      ) ?? null
 
-        const difference = Number(register.difference_amount ?? 0)
+    /*
+      Un corte histórico con
+      esperado negativo no se
+      considera un sobrante/faltante
+      válido para el resumen.
+    */
+    const validLatestDifference =
+      latestClosed &&
+      latestClosed.expected_amount != null &&
+      Number(
+        latestClosed.expected_amount,
+      ) >= 0
+        ? Number(
+            latestClosed.difference_amount ??
+              0,
+          )
+        : 0
 
-        if (difference > 0) {
-          totals.surplus += difference
-        }
+    return {
+      open,
 
-        if (difference < 0) {
-          totals.shortage += Math.abs(difference)
-        }
+      latestSales:
+        latestClosed
+          ? Number(
+              salesByRegister[
+                latestClosed.id
+              ] ?? 0,
+            )
+          : 0,
 
-        return totals
-      },
-      {
-        count: 0,
-        open: 0,
-        closed: 0,
-        surplus: 0,
-        shortage: 0,
-      },
-    )
-  }, [registers])
+      surplus:
+        validLatestDifference > 0
+          ? validLatestDifference
+          : 0,
+
+      shortage:
+        validLatestDifference < 0
+          ? Math.abs(
+              validLatestDifference,
+            )
+          : 0,
+    }
+  }, [
+    registers,
+    salesByRegister,
+  ])
 
   async function openDetail(register: CashRegister) {
     setSelectedRegister(register)
@@ -218,7 +316,7 @@ export default function CortesPage() {
   return (
     <AppShell
       title="Cortes de caja"
-      description="Historial de aperturas, cierres, faltantes y sobrantes."
+      description="Aperturas, cierres y resultado de cada turno de caja."
     >
       {error && (
         <div className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -244,20 +342,6 @@ export default function CortesPage() {
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className="rounded-2xl border border-[#dde2da] bg-white p-4 shadow-sm">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eef3ed] text-[#1f6a3a]">
-            <WalletCards className="h-5 w-5" />
-          </div>
-
-          <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">
-            Cortes registrados
-          </p>
-
-          <p className="mt-1 text-[24px] font-semibold tracking-tight">
-            {summary.count}
-          </p>
-        </article>
-
         <article className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-emerald-700">
             <Clock3 className="h-5 w-5" />
@@ -272,17 +356,35 @@ export default function CortesPage() {
           </p>
         </article>
 
+        <article className="rounded-2xl border border-[#dde2da] bg-white p-4 shadow-sm">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eef3ed] text-[#1f6a3a]">
+            <WalletCards className="h-5 w-5" />
+          </div>
+
+          <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">
+            Ventas último corte
+          </p>
+
+          <p className="mt-1 text-[24px] font-semibold tracking-tight">
+            {money(
+              summary.latestSales,
+            )}
+          </p>
+        </article>
+
         <article className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-emerald-700">
             <CheckCircle2 className="h-5 w-5" />
           </div>
 
           <p className="mt-3 text-xs font-medium uppercase tracking-wide text-emerald-700">
-            Sobrantes acumulados
+            Último sobrante
           </p>
 
           <p className="mt-1 text-[24px] font-semibold tracking-tight text-emerald-950">
-            {money(summary.surplus)}
+            {money(
+              summary.surplus,
+            )}
           </p>
         </article>
 
@@ -292,11 +394,13 @@ export default function CortesPage() {
           </div>
 
           <p className="mt-3 text-xs font-medium uppercase tracking-wide text-red-700">
-            Faltantes acumulados
+            Último faltante
           </p>
 
           <p className="mt-1 text-[24px] font-semibold tracking-tight text-red-950">
-            {money(summary.shortage)}
+            {money(
+              summary.shortage,
+            )}
           </p>
         </article>
       </section>
@@ -357,7 +461,9 @@ export default function CortesPage() {
                   <th className="px-5 py-3.5">Abrió</th>
                   <th className="px-5 py-3.5">Cerró</th>
                   <th className="px-5 py-3.5">Fondo</th>
-                  <th className="px-5 py-3.5">Esperado</th>
+                  <th className="px-5 py-3.5">
+                    Ventas del corte
+                  </th>
                   <th className="px-5 py-3.5">Contado</th>
                   <th className="px-5 py-3.5">Diferencia</th>
                   <th className="px-5 py-3.5">Estado</th>
@@ -367,9 +473,22 @@ export default function CortesPage() {
 
               <tbody className="divide-y divide-[#edf0eb]">
                 {filteredRegisters.map((register) => {
-                  const difference = Number(
-                    register.difference_amount ?? 0,
-                  )
+                  const hasValidDifference =
+                    register.status ===
+                      "closed" &&
+                    register.expected_amount !=
+                      null &&
+                    Number(
+                      register.expected_amount,
+                    ) >= 0
+
+                  const difference =
+                    hasValidDifference
+                      ? Number(
+                          register.difference_amount ??
+                            0,
+                        )
+                      : 0
 
                   return (
                     <tr
@@ -402,8 +521,12 @@ export default function CortesPage() {
                         {money(register.opening_amount)}
                       </td>
 
-                      <td className="px-6 py-4 text-sm">
-                        {money(register.expected_amount)}
+                      <td className="px-6 py-4 text-sm font-medium">
+                        {money(
+                          salesByRegister[
+                            register.id
+                          ] ?? 0,
+                        )}
                       </td>
 
                       <td className="px-6 py-4 text-sm">
@@ -412,15 +535,20 @@ export default function CortesPage() {
 
                       <td
                         className={`px-6 py-4 font-semibold ${
-                          difference < 0
-                            ? "text-red-700"
-                            : difference > 0
-                              ? "text-emerald-700"
-                              : ""
+                          !hasValidDifference
+                            ? "text-slate-400"
+                            : difference < 0
+                              ? "text-red-700"
+                              : difference > 0
+                                ? "text-emerald-700"
+                                : ""
                         }`}
                       >
-                        {difference > 0 ? "+" : ""}
-                        {money(difference)}
+                        {hasValidDifference
+                          ? `${difference > 0 ? "+" : ""}${money(
+                              difference,
+                            )}`
+                          : "—"}
                       </td>
 
                       <td className="px-5 py-3.5">
