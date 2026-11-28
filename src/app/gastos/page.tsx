@@ -721,7 +721,7 @@ export default function GastosPage() {
             </div>
             <div>
               <p className="mb-1.5 text-xs font-medium text-slate-500">
-                CategorÃ­a
+                Categoría
               </p>
 
               <select
@@ -732,7 +732,7 @@ export default function GastosPage() {
                 className="h-11 w-full rounded-xl border border-[#dce2d9] bg-white px-3 text-sm"
               >
                 <option value="">
-                  Selecciona una categorÃ­a
+                  Selecciona una categoría
                 </option>
 
                 {categories.map((category) => (
@@ -748,7 +748,7 @@ export default function GastosPage() {
 
             <div>
               <p className="mb-1.5 text-xs font-medium text-slate-500">
-                DescripciÃ³n
+                Descripción
               </p>
 
               <Input
@@ -781,7 +781,7 @@ export default function GastosPage() {
 
             <div>
               <p className="mb-1.5 text-xs font-medium text-slate-500">
-                MÃ©todo de pago
+                Método de pago
               </p>
 
               <select
@@ -894,7 +894,7 @@ export default function GastosPage() {
                     onChange={(event) =>
                       setSearch(event.target.value)
                     }
-                    placeholder="Buscar descripciÃ³n o categorÃ­a"
+                    placeholder="Buscar descripción o categoría"
                     className="h-10 w-full rounded-xl border border-[#dce2d9] bg-[#f8f9f6] pl-9 pr-3 text-sm outline-none"
                   />
                 </div>
@@ -907,7 +907,7 @@ export default function GastosPage() {
                   className="h-10 rounded-xl border border-[#dce2d9] bg-white px-3 text-sm"
                 >
                   <option value="Todas">
-                    Todas las categorÃ­as
+                    Todas las categorías
                   </option>
 
                   {categories.map((category) => (
@@ -928,7 +928,7 @@ export default function GastosPage() {
                   className="h-10 rounded-xl border border-[#dce2d9] bg-white px-3 text-sm"
                 >
                   <option value="Todos">
-                    Todos los mÃ©todos
+                    Todos los métodos
                   </option>
                   <option value="cash">Efectivo</option>
                   <option value="card">Tarjeta</option>
@@ -950,9 +950,9 @@ export default function GastosPage() {
                 <thead className="sticky top-0 z-10 bg-[#f8f9f6] text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                   <tr>
                     <th className="px-5 py-3.5">Fecha</th>
-                    <th className="px-5 py-3.5">DescripciÃ³n</th>
-                    <th className="px-5 py-3.5">CategorÃ­a</th>
-                    <th className="px-5 py-3.5">MÃ©todo</th>
+                    <th className="px-5 py-3.5">Descripción</th>
+                    <th className="px-5 py-3.5">Categoría</th>
+                    <th className="px-5 py-3.5">Método</th>
                     <th className="px-5 py-3.5">Usuario</th>
                     <th className="px-5 py-3.5">Notas</th>
                     <th className="px-6 py-4 text-right">
@@ -983,7 +983,7 @@ export default function GastosPage() {
 
                       <td className="px-6 py-4 text-sm">
                         {expense.category?.name ??
-                          "Sin categorÃ­a"}
+                          "Sin categoría"}
                       </td>
 
                       <td className="px-5 py-3.5">
@@ -1003,7 +1003,7 @@ export default function GastosPage() {
                       </td>
 
                       <td className="px-6 py-4 text-sm text-slate-500">
-                        {expense.notes ?? "â€”"}
+                        {expense.notes ?? "—"}
                       </td>
 
                       <td className="px-6 py-4 text-right font-semibold text-red-700">
