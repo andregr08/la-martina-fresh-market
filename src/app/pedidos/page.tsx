@@ -1,9 +1,10 @@
-﻿"use client"
+"use client"
 
 import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 
@@ -445,9 +446,16 @@ export default function PedidosPage() {
     await loadOrders(true)
   }
 
+  const chargeRequestRef = useRef<{
+    signature: string
+    id: string
+  } | null>(null)
+
+  const chargeBusyRef = useRef(false)
+
   async function chargeGroup() {
     if (
-      !checkoutGroup ||
+      !checkoutGroup || chargeBusyRef.current ||
       charging
     ) {
       return
@@ -500,24 +508,6 @@ export default function PedidosPage() {
       return
     }
 
-    const saleItems =
-      allItems.map(
-        (item) => ({
-          variant_id:
-            item.variant_id,
-          quantity:
-            item.quantity,
-          fruit_selections:
-            (
-              item.fruit_selections ??
-              []
-            ).map(
-              (fruit) =>
-                fruit.product_id,
-            ),
-        }),
-      )
-
     const notes =
       checkoutGroup.orderType ===
       "table"
@@ -532,148 +522,90 @@ export default function PedidosPage() {
     setCharging(true)
     setError("")
 
-    let data
-    let saleError
+    const orderIds = checkoutGroup.orders
+      .map((order) => order.id)
+      .sort()
+
+    const payments =
+      paymentMethod === "split"
+        ? [
+            {
+              payment_method: "cash",
+              amount: Number(splitCashAmount.toFixed(2)),
+            },
+            {
+              payment_method: "card",
+              amount: Number(splitCardAmount.toFixed(2)),
+            },
+            {
+              payment_method: "transfer",
+              amount: Number(splitTransferAmount.toFixed(2)),
+            },
+          ].filter((payment) => payment.amount > 0)
+        : null
+
+    const expectedTotal = Number(
+      checkoutGroup.total.toFixed(2)
+    )
+
+    const signature = JSON.stringify({
+      orderIds,
+      paymentMethod,
+      payments,
+      expectedTotal,
+      notes,
+    })
 
     if (
-      paymentMethod === "split"
+      chargeRequestRef.current?.signature !== signature
     ) {
-      const payments = [
-        {
-          payment_method:
-            "cash",
-          amount:
-            Number(
-              splitCashAmount.toFixed(
-                2,
-              ),
-            ),
-        },
-        {
-          payment_method:
-            "card",
-          amount:
-            Number(
-              splitCardAmount.toFixed(
-                2,
-              ),
-            ),
-        },
-        {
-          payment_method:
-            "transfer",
-          amount:
-            Number(
-              splitTransferAmount.toFixed(
-                2,
-              ),
-            ),
-        },
-      ].filter(
-        (payment) =>
-          payment.amount > 0,
-      )
-
-      const response =
-        await supabase.rpc(
-          "register_restaurant_split_sale",
-          {
-            p_items:
-              saleItems,
-            p_payments:
-              payments,
-            p_discount: 0,
-            p_notes:
-              notes,
-          },
-        )
-
-      data =
-        response.data
-
-      saleError =
-        response.error
-    } else {
-      const response =
-        await supabase.rpc(
-          "register_restaurant_sale",
-          {
-            p_items:
-              saleItems,
-            p_payment_method:
-              paymentMethod,
-            p_discount: 0,
-            p_notes:
-              notes,
-          },
-        )
-
-      data =
-        response.data
-
-      saleError =
-        response.error
+      chargeRequestRef.current = {
+        signature,
+        id: crypto.randomUUID(),
+      }
     }
 
-    if (saleError) {
+    chargeBusyRef.current = true
+
+    try {
+      const { data, error: saleError } =
+        await supabase.rpc(
+          "register_atomic_order_sale",
+          {
+            p_order_ids: orderIds,
+            p_payment_method: paymentMethod,
+            p_request_id: chargeRequestRef.current.id,
+            p_expected_total: expectedTotal,
+            p_payments: payments,
+            p_notes: notes,
+          }
+        )
+
+      if (saleError) {
+        setError(saleError.message)
+        setCharging(false)
+        return
+      }
+
+      const sale = data as SaleResult
+
+      if (!sale?.success || !sale?.sale_id) {
+        setError("No se pudo confirmar la venta.")
+        setCharging(false)
+        return
+      }
+
+      chargeRequestRef.current = null
+
+    } catch {
       setError(
-        saleError.message,
+        "No se pudo confirmar el cobro. Verifica la conexion antes de reintentar."
       )
       setCharging(false)
       return
-    }
 
-    const sale =
-      data as SaleResult
-
-    const orderIds =
-      checkoutGroup.orders.map(
-        (order) =>
-          order.id,
-      )
-
-    let orderUpdateError
-
-    if (
-      paymentMethod === "split"
-    ) {
-      const response =
-        await supabase.rpc(
-          "close_restaurant_orders_split",
-          {
-            p_order_ids:
-              orderIds,
-            p_sale_id:
-              sale.sale_id,
-          },
-        )
-
-      orderUpdateError =
-        response.error
-    } else {
-      const response =
-        await supabase.rpc(
-          "close_restaurant_orders",
-          {
-            p_order_ids:
-              orderIds,
-            p_payment_method:
-              paymentMethod,
-            p_sale_id:
-              sale.sale_id,
-          },
-        )
-
-      orderUpdateError =
-        response.error
-    }
-
-    if (orderUpdateError) {
-      setError(
-        `La venta se registró, pero no se pudieron cerrar los pedidos: ${orderUpdateError.message}`,
-      )
-      setCharging(false)
-      return
+    } finally {
+      chargeBusyRef.current = false
     }
 
     setCheckoutKey(null)
@@ -1131,6 +1063,33 @@ export default function PedidosPage() {
               Imprimir cuenta
             </button>
           </section>
+        </div>
+      )}
+
+      {checkoutGroup && (
+        <div className="fixed bottom-4 left-1/2 z-[100] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 print:hidden">
+          <button
+            type="button"
+            disabled={
+              charging ||
+              checkoutGroup.orders.some(
+                (order) =>
+                  order.sale_id ||
+                  !["pending", "preparing", "ready", "delivered"].includes(order.status)
+              )
+            }
+            onClick={() => {
+              const ids = checkoutGroup.orders
+                .map((order) => order.id)
+                .join(",")
+
+              window.location.href =
+                `/punto-de-venta?mixed_orders=${encodeURIComponent(ids)}`
+            }}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1f6a3a] px-4 font-semibold text-white shadow-lg disabled:opacity-40"
+          >
+            Agregar productos de verduleria
+          </button>
         </div>
       )}
 

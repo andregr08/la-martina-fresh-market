@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import {
   useCallback,
@@ -1142,6 +1142,26 @@ export default function RestaurantePage() {
     setTakeaway(false)
     setNotes("")
 
+    if (
+      !editOrderId &&
+      new URLSearchParams(window.location.search)
+        .get("from_pos") === "1"
+    ) {
+      window.location.href =
+        `/punto-de-venta?restore_mixed=1&mixed_orders=${encodeURIComponent(result.order_id)}`
+      return
+    }
+
+    if (
+      !editOrderId &&
+      new URLSearchParams(window.location.search)
+        .get("from_pos") === "1"
+    ) {
+      window.location.href =
+        `/punto-de-venta?restore_mixed=1&mixed_orders=${encodeURIComponent(result.order_id)}`
+      return
+    }
+
     if (editOrderId) {
       window.location.href =
         "/pedidos"
@@ -1159,6 +1179,44 @@ export default function RestaurantePage() {
   return (
     <main className="min-h-screen bg-[#f4f5f1] p-4 sm:p-6 lg:p-8">
       <div className="grid gap-6">
+        <button
+          type="button"
+          className="hidden rounded-xl border border-[#1f6a3a] bg-white px-4 py-3 font-semibold text-[#1f6a3a]"
+          ref={(element) => {
+            if (!element) return
+
+            const fromPos =
+              new URLSearchParams(window.location.search)
+                .get("from_pos") === "1"
+
+            element.classList.toggle("hidden", !fromPos)
+          }}
+          onClick={() => {
+            window.location.href =
+              "/punto-de-venta?restore_mixed=1"
+          }}
+        >
+          Volver al punto de venta
+        </button>
+        <button
+          type="button"
+          className="hidden rounded-xl border border-[#1f6a3a] bg-white px-4 py-3 font-semibold text-[#1f6a3a]"
+          ref={(element) => {
+            if (!element) return
+
+            const fromPos =
+              new URLSearchParams(window.location.search)
+                .get("from_pos") === "1"
+
+            element.classList.toggle("hidden", !fromPos)
+          }}
+          onClick={() => {
+            window.location.href =
+              "/punto-de-venta?restore_mixed=1"
+          }}
+        >
+          Volver al punto de venta
+        </button>
         <section className="min-w-0 space-y-5">
           <div className="rounded-[24px] border border-[#dfe4dc] bg-white p-5 shadow-sm">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
