@@ -131,6 +131,16 @@ export default function VentasPage() {
   const [refundSale, setRefundSale] =
     useState<Sale | null>(null)
 
+  const [editingSale, setEditingSale] =
+    useState<Sale | null>(null)
+  const [editMethod, setEditMethod] = useState("cash")
+  const [editCash, setEditCash] = useState("0")
+  const [editCard, setEditCard] = useState("0")
+  const [editTransfer, setEditTransfer] = useState("0")
+  const [editReason, setEditReason] = useState("")
+  const [editError, setEditError] = useState("")
+  const [savingEdit, setSavingEdit] = useState(false)
+
   const [search, setSearch] = useState("")
   const [paymentFilter, setPaymentFilter] =
     useState("Todos")
@@ -362,6 +372,99 @@ export default function VentasPage() {
   function closeTicket() {
     setSelectedSale(null)
     setSelectedItems([])
+  }
+
+  function openEditSale(sale: Sale) {
+    setEditingSale(sale)
+    setEditMethod(sale.payment_method)
+    setEditReason("")
+    setEditError("")
+
+    const amountFor = (method: string) =>
+      sale.payment_method === "split"
+        ? (sale.payments ?? [])
+            .filter((p) => p.payment_method === method)
+            .reduce((sum, p) => sum + Number(p.amount), 0)
+        : sale.payment_method === method
+          ? Number(sale.total)
+          : 0
+
+    setEditCash(amountFor("cash").toFixed(2))
+    setEditCard(amountFor("card").toFixed(2))
+    setEditTransfer(amountFor("transfer").toFixed(2))
+  }
+
+  async function saveSaleEdit() {
+    if (!editingSale || savingEdit) return
+
+    const total = Number(editingSale.total)
+
+    const cash = editMethod === "split"
+      ? Number(editCash)
+      : editMethod === "cash" ? total : 0
+
+    const card = editMethod === "split"
+      ? Number(editCard)
+      : editMethod === "card" ? total : 0
+
+    const transfer = editMethod === "split"
+      ? Number(editTransfer)
+      : editMethod === "transfer" ? total : 0
+
+    if ([cash, card, transfer].some(
+      (amount) => !Number.isFinite(amount) ||
+        amount < 0 ||
+        Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001
+    )) {
+      setEditError("Los importes deben ser validos.")
+      return
+    }
+
+    if (Math.round(cash * 100) +
+        Math.round(card * 100) +
+        Math.round(transfer * 100) !==
+        Math.round(total * 100)) {
+      setEditError("Los pagos deben sumar " + money(total))
+      return
+    }
+
+    if (!editReason.trim()) {
+      setEditError("Indica el motivo de la correccion.")
+      return
+    }
+
+    setSavingEdit(true)
+    setEditError("")
+
+    try {
+      const { error: saveError } = await supabase.rpc(
+        "edit_sale_payment",
+        {
+          p_sale_id: editingSale.id,
+          p_cash: cash,
+          p_card: card,
+          p_transfer: transfer,
+          p_reason: editReason.trim(),
+        }
+      )
+
+      if (saveError) {
+        setEditError(saveError.message)
+        return
+      }
+
+      setEditingSale(null)
+      setMessage("Venta actualizada correctamente.")
+      await loadSales()
+    } catch (error) {
+      setEditError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo actualizar la venta."
+      )
+    } finally {
+      setSavingEdit(false)
+    }
   }
 
   function openRefund(sale: Sale) {
@@ -716,6 +819,17 @@ export default function VentasPage() {
                           Ticket
                         </button>
 
+                        {sale.status === "completed" &&
+                         sale.payment_status === "paid" && (
+                          <button
+                            type="button"
+                            onClick={() => openEditSale(sale)}
+                            className="inline-flex h-9 items-center gap-2 rounded-xl border border-[#1f6a3a] bg-white px-3 text-xs font-semibold text-[#1f6a3a]"
+                          >
+                            Editar venta
+                          </button>
+                        )}
+
                         {sale.status === "completed" && (
                           <button
                             type="button"
@@ -888,6 +1002,117 @@ export default function VentasPage() {
             >
               <Printer className="h-4 w-4" />
               Reimprimir ticket
+            </button>
+          </section>
+        </div>
+      )}
+
+      {editingSale && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4 print:hidden">
+          <section className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[24px] bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold">
+                Editar venta
+              </h2>
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditingSale(null)}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="mt-2 text-sm text-slate-500">
+              {editingSale.folio}
+            </p>
+
+            <div className="my-5 flex justify-between rounded-xl bg-[#f6f8f4] p-4">
+              <span>Total de venta</span>
+              <strong>{money(editingSale.total)}</strong>
+            </div>
+
+            <label className="text-sm font-medium">
+              Metodo de pago
+            </label>
+
+            <select
+              value={editMethod}
+              disabled={savingEdit}
+              onChange={(event) => setEditMethod(event.target.value)}
+              className="mt-2 h-12 w-full rounded-xl border px-3"
+            >
+              <option value="cash">Efectivo</option>
+              <option value="card">Tarjeta</option>
+              <option value="transfer">Transferencia</option>
+              <option value="split">Pago dividido</option>
+            </select>
+
+            {editMethod === "split" && (
+              <div className="mt-4 grid gap-3">
+                {[
+                  ["Efectivo", editCash, setEditCash],
+                  ["Tarjeta", editCard, setEditCard],
+                  ["Transferencia", editTransfer, setEditTransfer],
+                ].map(([label, value, setter]) => (
+                  <div key={label as string}>
+                    <label className="text-xs text-slate-500">
+                      {label as string}
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      disabled={savingEdit}
+                      value={value as string}
+                      onChange={(event) =>
+                        (setter as (value: string) => void)(
+                          event.target.value
+                        )
+                      }
+                    />
+                  </div>
+                ))}
+
+                <div className="flex justify-between text-sm font-semibold">
+                  <span>Total asignado</span>
+                  <span>
+                    {money(
+                      Number(editCash || 0) +
+                      Number(editCard || 0) +
+                      Number(editTransfer || 0)
+                    )}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4">
+              <label className="text-sm font-medium">
+                Motivo de la correccion
+              </label>
+              <Input
+                className="mt-2"
+                value={editReason}
+                disabled={savingEdit}
+                onChange={(event) => setEditReason(event.target.value)}
+                placeholder="Ej. Se registro efectivo y fue tarjeta"
+              />
+            </div>
+
+            {editError && (
+              <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                {editError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              disabled={savingEdit}
+              onClick={() => void saveSaleEdit()}
+              className="mt-5 h-12 w-full rounded-xl bg-[#1f6a3a] font-semibold text-white disabled:opacity-50"
+            >
+              {savingEdit ? "Guardando..." : "Guardar cambios"}
             </button>
           </section>
         </div>
