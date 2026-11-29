@@ -1102,11 +1102,11 @@ export default function PuntoDeVentaPage() {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void loadMixedOrders()}
+              onClick={openRestaurantMenu}
               className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#1f6a3a] font-semibold text-[#1f6a3a]"
             >
               <Plus className="h-4 w-4" />
-              Agregar pedido de restaurante
+              Agregar platillos del restaurante
             </button>
 {showMixedOrders && (
               <div className="mt-3 max-h-60 space-y-2 overflow-y-auto rounded-xl border border-[#dfe4dc] p-3">
