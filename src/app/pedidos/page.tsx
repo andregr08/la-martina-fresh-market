@@ -1065,35 +1065,7 @@ export default function PedidosPage() {
           </section>
         </div>
       )}
-
-      {checkoutGroup && (
-        <div className="fixed bottom-4 left-1/2 z-[100] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 print:hidden">
-          <button
-            type="button"
-            disabled={
-              charging ||
-              checkoutGroup.orders.some(
-                (order) =>
-                  order.sale_id ||
-                  !["pending", "preparing", "ready", "delivered"].includes(order.status)
-              )
-            }
-            onClick={() => {
-              const ids = checkoutGroup.orders
-                .map((order) => order.id)
-                .join(",")
-
-              window.location.href =
-                `/punto-de-venta?mixed_orders=${encodeURIComponent(ids)}`
-            }}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1f6a3a] px-4 font-semibold text-white shadow-lg disabled:opacity-40"
-          >
-            Agregar productos de verduleria
-          </button>
-        </div>
-      )}
-
-      {checkoutGroup && (
+{checkoutGroup && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4">
           <div className="w-full max-w-md rounded-[24px] bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-4">

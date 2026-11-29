@@ -354,7 +354,7 @@ export default function PuntoDeVentaPage() {
   }
 
   const [search, setSearch] = useState("")
-  const [category, setCategory] = useState("Todos")
+  const [category, setCategory] = useState("")
   const [paymentMethod, setPaymentMethod] = useState<
     "cash" | "card" | "transfer"
   >("cash")
@@ -597,8 +597,18 @@ export default function PuntoDeVentaPage() {
         .filter((value): value is string => Boolean(value)),
     )
 
-    return ["Todos", ...Array.from(values).sort()]
+    return Array.from(values).sort()
   }, [products])
+
+  useEffect(() => {
+    if (categories.length > 0 && !categories.includes(category)) {
+      setCategory(
+        categories.find((name) =>
+          name.toLowerCase() === "verduras"
+        ) ?? categories[0]
+      )
+    }
+  }, [categories, category])
 
   const filteredProducts = useMemo(() => {
     const value = search.trim().toLowerCase()
@@ -610,7 +620,7 @@ export default function PuntoDeVentaPage() {
         product.sku?.toLowerCase().includes(value)
 
       const matchesCategory =
-        category === "Todos" ||
+        
         product.category?.name === category
 
       return matchesSearch && matchesCategory
@@ -1098,18 +1108,7 @@ export default function PuntoDeVentaPage() {
               <Plus className="h-4 w-4" />
               Agregar pedido de restaurante
             </button>
-
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={openRestaurantMenu}
-              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1f6a3a] font-semibold text-white disabled:opacity-40"
-            >
-              <Plus className="h-4 w-4" />
-              Agregar platillos del restaurante
-            </button>
-
-            {showMixedOrders && (
+{showMixedOrders && (
               <div className="mt-3 max-h-60 space-y-2 overflow-y-auto rounded-xl border border-[#dfe4dc] p-3">
                 <div className="flex justify-between">
                   <p className="text-sm font-semibold">
