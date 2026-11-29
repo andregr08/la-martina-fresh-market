@@ -93,6 +93,29 @@ type SaleResult = {
   total: number
 }
 
+function isOrderPaid(order: RestaurantOrder) {
+  return Boolean(
+    order.sale_id ||
+    order.paid_at ||
+    order.status === "paid"
+  )
+}
+
+function unpaidGroup(group: OrderGroup): OrderGroup {
+  const orders = group.orders.filter(
+    (order) => !isOrderPaid(order)
+  )
+
+  return {
+    ...group,
+    orders,
+    total: orders.reduce(
+      (sum, order) => sum + Number(order.total || 0),
+      0
+    ),
+  }
+}
+
 function money(value: number) {
   return new Intl.NumberFormat("es-MX", {
     style: "currency",
@@ -323,10 +346,13 @@ export default function PedidosPage() {
   }, [orders])
 
   const checkoutGroup =
-    groups.find(
-      (group) =>
-        group.key === checkoutKey,
-    ) ?? null
+    groups
+      .map(unpaidGroup)
+      .find(
+        (group) =>
+          group.key === checkoutKey &&
+          group.orders.length > 0
+      ) ?? null
 
   const cashAmount =
     Number(cashReceived) || 0
@@ -402,6 +428,7 @@ export default function PedidosPage() {
   function openCheckout(
     group: OrderGroup,
   ) {
+    if (unpaidGroup(group).orders.length === 0) return
     setCheckoutKey(group.key)
     setPaymentMethod("cash")
     setCashReceived("")
@@ -712,11 +739,13 @@ export default function PedidosPage() {
 
                     <div className="text-right">
                       <p className="text-xs uppercase tracking-wide text-slate-400">
-                        Pendiente
+                        {unpaidGroup(group).orders.length === 0
+                          ? "Pagado"
+                          : "Pendiente"}
                       </p>
 
                       <p className="text-xl font-bold text-[#172018]">
-                        {money(group.total)}
+                        {money(unpaidGroup(group).total)}
                       </p>
                     </div>
                   </div>
@@ -732,6 +761,11 @@ export default function PedidosPage() {
                             <div>
                               <p className="font-semibold text-[#172018]">
                                 Pedido #{order.order_number}
+                                {isOrderPaid(order) && (
+                                  <span className="ml-2 rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-700">
+                                    Pagado
+                                  </span>
+                                )}
                               </p>
 
                               <p className="text-xs text-slate-500">
@@ -859,14 +893,15 @@ export default function PedidosPage() {
                     )}
                   </div>
 
-                  <div className="border-t border-[#e4e8e1] p-5">
+                  {unpaidGroup(group).orders.length > 0 ? (
+<div className="border-t border-[#e4e8e1] p-5">
                     <div className="mb-4 flex items-center justify-between">
                       <span className="font-semibold text-[#172018]">
                         Total a cobrar
                       </span>
 
                       <span className="text-2xl font-bold text-[#172018]">
-                        {money(group.total)}
+                        {money(unpaidGroup(group).total)}
                       </span>
                     </div>
 
@@ -875,7 +910,7 @@ export default function PedidosPage() {
                         type="button"
                         onClick={() =>
                           setPrintGroup(
-                            group,
+                            unpaidGroup(group),
                           )
                         }
                         className="flex h-13 w-full items-center justify-center gap-2 rounded-xl border border-[#102019] bg-white px-4 py-3 text-sm font-semibold text-[#102019]"
@@ -896,6 +931,7 @@ export default function PedidosPage() {
                     </button>
                     </div>
                   </div>
+) : (<div className="border-t p-5 text-center font-semibold text-emerald-700">Pedido pagado - No requiere cobro</div>)}
                 </section>
               ),
             )}
