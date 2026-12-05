@@ -555,12 +555,16 @@ export default function RestaurantePage() {
       "Fruta picada",
     ]
 
-    return preferredOrder.filter(
-      (categoryName) =>
-        availableCategories.includes(
-          categoryName,
-        ),
-    )
+    return [
+      ...preferredOrder.filter(
+        (categoryName) =>
+          availableCategories.includes(categoryName),
+      ),
+      ...availableCategories.filter(
+        (categoryName) =>
+          !preferredOrder.includes(categoryName),
+      ),
+    ]
   }, [products])
 
   const filteredProducts = useMemo(
