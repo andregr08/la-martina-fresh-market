@@ -543,28 +543,44 @@ export default function RestaurantePage() {
     )
 
     const preferredOrder = [
-      "Baguettes",
+      "baguettes",
+      "wraps",
       "sandwiches",
-      "Wraps",
-      "Ensaladas",
-      "Toast",
-      "Jugos",
-      "Smoothies",
-      "Inmune Shot",
-      "helados",
-      "Fruta picada",
+      "toasts",
+      "sopas",
+      "ensaladas",
+      "fruta picada",
+      "smoothies",
+      "jugos",
+      "cafes",
+      "tes",
+      "aguas",
     ]
 
-    return [
-      ...preferredOrder.filter(
-        (categoryName) =>
-          availableCategories.includes(categoryName),
-      ),
-      ...availableCategories.filter(
-        (categoryName) =>
-          !preferredOrder.includes(categoryName),
-      ),
-    ]
+    const normalize = (value: string) =>
+      value.trim().toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+
+    const aliases: Record<string, string> = {
+      toast: "toasts",
+      sopa: "sopas",
+      cafe: "cafes",
+      te: "tes",
+      agua: "aguas",
+    }
+
+    const rank = (value: string) => {
+      const name = normalize(value)
+      const index = preferredOrder.indexOf(
+        aliases[name] ?? name
+      )
+      return index === -1 ? 999 : index
+    }
+
+    return availableCategories.sort(
+      (a, b) => rank(a) - rank(b)
+    )
   }, [products])
 
   const filteredProducts = useMemo(
