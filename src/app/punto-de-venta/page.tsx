@@ -894,7 +894,7 @@ function SharedPointOfSale() {
     if (submitting || (cart.length === 0 && selectedOrders.length === 0)) return
 
     const confirmed = window.confirm(
-      "Ã‚Â¿Deseas limpiar la venta actual?",
+      "¿Deseas limpiar la venta actual?",
     )
 
     if (!confirmed) return
@@ -1066,7 +1066,7 @@ function SharedPointOfSale() {
   return (
     <AppShell
       title={abarrotes ? "Abarrotes" : "Punto de venta"}
-      description="Venta rÃƒÂ¡pida al pÃƒÂºblico general."
+      description="Venta rápida al público general."
     >
       {error && (
         <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 print:hidden">
@@ -1431,7 +1431,7 @@ function SharedPointOfSale() {
                 </div>
 
                 <p className="mt-4 font-medium">
-                  Venta vacÃƒÂ­a
+                  Venta vacía
                 </p>
 
                 <p className="mt-1 text-sm text-slate-400">
@@ -1624,7 +1624,7 @@ function SharedPointOfSale() {
                   <div className="flex justify-between">
                     <span>
                       {formatQuantity(item.quantity)}{" "}
-                      {item.unit} Ãƒâ€”{" "}
+                      {item.unit} Ãâ€”{" "}
                       {money(item.unit_price)}
                     </span>
 
