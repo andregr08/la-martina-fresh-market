@@ -76,6 +76,7 @@ export default function EntradasPage() {
   const [search, setSearch] = useState("")
   const [selectedProductId, setSelectedProductId] =
     useState("")
+  const [newUnit, setNewUnit] = useState("kg")
   const [draftQuantity, setDraftQuantity] = useState("")
   const [draftCost, setDraftCost] = useState("")
 
@@ -170,7 +171,7 @@ export default function EntradasPage() {
   const entryUnit = departmentProducts.find(
     (product) => product.id === selectedProductId ||
       product.name.trim().toLowerCase() === search.trim().toLowerCase()
-  )?.unit ?? "kg"
+  )?.unit ?? (department === "abarrotes" ? newUnit : "kg")
 
   const productMatches = useMemo(() => {
     const term = normalizeText(search)
@@ -257,10 +258,12 @@ export default function EntradasPage() {
       )
 
     if (!product) {
-      if (department === "abarrotes") {
-        setError(
-          "Primero crea el producto desde Ajustes de Abarrotes y selecciona su unidad."
-        )
+      if (
+        department === "abarrotes" &&
+        !["kg", "litro"].includes(newUnit) &&
+        !Number.isInteger(quantity)
+      ) {
+        setError("Registra unidades completas.")
         return
       }
 
@@ -301,13 +304,22 @@ export default function EntradasPage() {
       const {
         data: createdRows,
         error: createError,
-      } = await supabase.rpc(
-        "create_product_from_entry",
-        {
-          p_name: newProductName,
-          p_purchase_price: unitCost,
-        },
-      )
+      } = department === "abarrotes"
+        ? await supabase.rpc(
+            "create_abarrote_from_entry",
+            {
+              p_name: newProductName,
+              p_unit: newUnit,
+              p_purchase_price: unitCost,
+            }
+          )
+        : await supabase.rpc(
+            "create_product_from_entry",
+            {
+              p_name: newProductName,
+              p_purchase_price: unitCost,
+            }
+          )
 
       const createdProduct =
         Array.isArray(createdRows)
@@ -323,7 +335,7 @@ export default function EntradasPage() {
       }
 
       product = {
-        retail_department: "verduleria",
+        retail_department: department,
         id: createdProduct.id,
         sku: createdProduct.sku,
         name: createdProduct.name,
@@ -597,13 +609,28 @@ export default function EntradasPage() {
               </button>
             ))}
 
-            {department === "abarrotes" && (
-              <a
-                href="/productos/abarrotes"
-                className="rounded-xl border px-4 py-2.5 text-sm font-semibold text-[#1f6a3a]"
-              >
-                Nuevo producto de abarrotes
-              </a>
+            {department === "abarrotes" &&
+              !departmentProducts.some((product) =>
+                product.id === selectedProductId ||
+                normalizeText(product.name) === normalizeText(search)
+              ) && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-slate-500">
+                    Unidad del producto nuevo
+                  </span>
+                  <select
+                    value={newUnit}
+                    onChange={(event) => setNewUnit(event.target.value)}
+                    className="h-10 rounded-xl border bg-white px-3 text-sm"
+                  >
+                    <option value="kg">Kilogramos</option>
+                    <option value="pieza">Piezas</option>
+                    <option value="litro">Litros</option>
+                    <option value="paquete">Paquetes</option>
+                    <option value="caja">Cajas</option>
+                    <option value="manojo">Manojos</option>
+                  </select>
+                </div>
             )}
           </div>
 
@@ -623,7 +650,11 @@ export default function EntradasPage() {
                     setSearch(event.target.value)
                     setSelectedProductId("")
                   }}
-                  placeholder="Buscar producto..."
+                  placeholder={
+                    department === "abarrotes"
+                      ? "Buscar o escribir un producto nuevo..."
+                      : "Buscar producto..."
+                  }
                   className="h-11 w-full rounded-xl border border-[#dce2d9] pl-10 pr-3 text-sm outline-none focus:border-[#1f6a3a] focus:ring-4 focus:ring-[#1f6a3a]/10"
                 />
               </div>

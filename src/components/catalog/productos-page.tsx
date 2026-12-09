@@ -425,9 +425,7 @@ export default function ProductosPage({
           <a href="/productos/abarrotes" className="rounded-xl bg-[#102019] px-4 py-2.5 text-sm font-semibold text-white">
             Abarrotes
           </a>
-          <a href="/entradas" className="rounded-xl border border-[#1f6a3a] px-4 py-2.5 text-sm font-semibold text-[#1f6a3a]">
-            Registrar entrada
-          </a>
+
         </div>
       )}
 

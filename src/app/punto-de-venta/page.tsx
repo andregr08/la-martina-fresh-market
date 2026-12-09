@@ -1,6 +1,6 @@
 "use client"
 
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { Suspense } from "react"
 
 import {
@@ -349,7 +349,7 @@ export default function PuntoDeVentaPage() {
 }
 
 function SharedPointOfSale() {
-  const router = useRouter()
+
   const searchParams = useSearchParams()
 
   const abarrotes =
@@ -361,10 +361,18 @@ function SharedPointOfSale() {
     setSearch("")
     setCategory("")
 
-    router.push(
-      abarrotes
-        ? "/punto-de-venta"
-        : "/punto-de-venta?department=abarrotes"
+    const url = new URL(window.location.href)
+
+    if (abarrotes) {
+      url.searchParams.delete("department")
+    } else {
+      url.searchParams.set("department", "abarrotes")
+    }
+
+    window.history.pushState(
+      null,
+      "",
+      url.pathname + url.search
     )
   }
   const supabase = useMemo(() => createClient(), [])
@@ -886,7 +894,7 @@ function SharedPointOfSale() {
     if (submitting || (cart.length === 0 && selectedOrders.length === 0)) return
 
     const confirmed = window.confirm(
-      "¿Deseas limpiar la venta actual?",
+      "Ã‚Â¿Deseas limpiar la venta actual?",
     )
 
     if (!confirmed) return
@@ -1058,7 +1066,7 @@ function SharedPointOfSale() {
   return (
     <AppShell
       title={abarrotes ? "Abarrotes" : "Punto de venta"}
-      description="Venta rápida al público general."
+      description="Venta rÃƒÂ¡pida al pÃƒÂºblico general."
     >
       {error && (
         <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 print:hidden">
@@ -1423,7 +1431,7 @@ function SharedPointOfSale() {
                 </div>
 
                 <p className="mt-4 font-medium">
-                  Venta vacía
+                  Venta vacÃƒÂ­a
                 </p>
 
                 <p className="mt-1 text-sm text-slate-400">
@@ -1616,7 +1624,7 @@ function SharedPointOfSale() {
                   <div className="flex justify-between">
                     <span>
                       {formatQuantity(item.quantity)}{" "}
-                      {item.unit} ×{" "}
+                      {item.unit} Ãƒâ€”{" "}
                       {money(item.unit_price)}
                     </span>
 
