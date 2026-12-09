@@ -196,6 +196,8 @@ export default function PedidosPage() {
       "cash" | "card" | "transfer" | "split"
     >("cash")
 
+  const [discount, setDiscount] = useState("")
+
   const [cashReceived, setCashReceived] =
     useState("")
 
@@ -354,6 +356,28 @@ export default function PedidosPage() {
           group.orders.length > 0
       ) ?? null
 
+  const checkoutSubtotal = Number(
+    checkoutGroup?.total ?? 0
+  )
+
+  const discountAmount = Number(discount || 0)
+
+  const validDiscount =
+    Number.isFinite(discountAmount) &&
+    discountAmount >= 0 &&
+    discountAmount <= checkoutSubtotal &&
+    Math.abs(
+      discountAmount * 100 -
+      Math.round(discountAmount * 100)
+    ) < 0.000001
+
+  const checkoutTotal = Number(
+    (
+      checkoutSubtotal -
+      (validDiscount ? discountAmount : 0)
+    ).toFixed(2)
+  )
+
   const cashAmount =
     Number(cashReceived) || 0
 
@@ -363,7 +387,7 @@ export default function PedidosPage() {
       ? Math.max(
           0,
           cashAmount -
-            checkoutGroup.total,
+            checkoutTotal,
         )
       : 0
 
@@ -394,7 +418,7 @@ export default function PedidosPage() {
     checkoutGroup
       ? Number(
           (
-            checkoutGroup.total -
+            checkoutTotal -
             splitTotal
           ).toFixed(2),
         )
@@ -430,6 +454,7 @@ export default function PedidosPage() {
   ) {
     if (unpaidGroup(group).orders.length === 0) return
     setCheckoutKey(group.key)
+    setDiscount("")
     setPaymentMethod("cash")
     setCashReceived("")
     setError("")
@@ -488,10 +513,15 @@ export default function PedidosPage() {
       return
     }
 
+    if (!validDiscount) {
+      setError("El descuento no es valido.")
+      return
+    }
+
     if (
       paymentMethod === "cash" &&
       cashAmount <
-        checkoutGroup.total
+        checkoutTotal
     ) {
       setError(
         "El efectivo recibido es menor al total.",
@@ -572,7 +602,7 @@ export default function PedidosPage() {
         : null
 
     const expectedTotal = Number(
-      checkoutGroup.total.toFixed(2)
+      checkoutTotal.toFixed(2)
     )
 
     const signature = JSON.stringify({
@@ -580,6 +610,7 @@ export default function PedidosPage() {
       paymentMethod,
       payments,
       expectedTotal,
+      discount: discountAmount,
       notes,
     })
 
@@ -597,12 +628,13 @@ export default function PedidosPage() {
     try {
       const { data, error: saleError } =
         await supabase.rpc(
-          "register_atomic_order_sale",
+          "register_atomic_order_sale_discounted",
           {
             p_order_ids: orderIds,
             p_payment_method: paymentMethod,
             p_request_id: chargeRequestRef.current.id,
             p_expected_total: expectedTotal,
+            p_discount: discountAmount,
             p_payments: payments,
             p_notes: notes,
           }
@@ -1103,7 +1135,7 @@ export default function PedidosPage() {
       )}
 {checkoutGroup && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4">
-          <div className="w-full max-w-md rounded-[24px] bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-[24px] bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-[#1f6a3a]">
@@ -1137,7 +1169,7 @@ export default function PedidosPage() {
 
               <span className="text-2xl font-bold">
                 {money(
-                  checkoutGroup.total,
+                  checkoutTotal,
                 )}
               </span>
             </div>
@@ -1216,6 +1248,46 @@ export default function PedidosPage() {
                 <ReceiptText className="h-5 w-5" />
                 Dividir cuenta
               </button>
+            </div>
+
+            <div className="mt-4">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Descuento ($)
+              </label>
+
+              <input
+                type="number"
+                min="0"
+                max={checkoutSubtotal}
+                step="0.01"
+                placeholder="0.00"
+                value={discount}
+                disabled={charging}
+                onChange={(event) =>
+                  setDiscount(event.target.value)
+                }
+                className="mt-2 h-12 w-full rounded-xl border border-[#dce2d9] px-3 outline-none focus:border-[#1f6a3a]"
+              />
+
+              {validDiscount && discountAmount > 0 && (
+                <div className="mt-2 space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span>Subtotal</span>
+                    <span>{money(checkoutSubtotal)}</span>
+                  </div>
+
+                  <div className="flex justify-between text-red-600">
+                    <span>Descuento</span>
+                    <span>-{money(discountAmount)}</span>
+                  </div>
+                </div>
+              )}
+
+              {!validDiscount && (
+                <p className="mt-2 text-xs text-red-600">
+                  El descuento debe ser valido y no superar el subtotal.
+                </p>
+              )}
             </div>
 
             {paymentMethod === "cash" && (
@@ -1360,7 +1432,7 @@ export default function PedidosPage() {
 
 <button
               type="button"
-              disabled={charging}
+              disabled={charging || !validDiscount}
               onClick={() =>
                 void chargeGroup()
               }
