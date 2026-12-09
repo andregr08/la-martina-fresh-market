@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input"
 import { createClient } from "@/lib/supabase/client"
 
 type Product = {
+  retail_department: string
   id: string
   sku: string | null
   name: string
@@ -69,6 +70,9 @@ export default function EntradasPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [items, setItems] = useState<PurchaseItem[]>([])
 
+  const [department, setDepartment] =
+    useState("verduleria")
+
   const [search, setSearch] = useState("")
   const [selectedProductId, setSelectedProductId] =
     useState("")
@@ -106,6 +110,7 @@ export default function EntradasPage() {
             name,
             unit,
             purchase_price,
+            retail_department,
             category:categories (
               name
             )
@@ -153,6 +158,20 @@ export default function EntradasPage() {
     return () => window.clearTimeout(timer)
   }, [loadData])
 
+  const departmentProducts = useMemo(
+    () => products.filter((product) =>
+      department === "abarrotes"
+        ? product.retail_department === "abarrotes"
+        : product.retail_department !== "abarrotes"
+    ),
+    [products, department]
+  )
+
+  const entryUnit = departmentProducts.find(
+    (product) => product.id === selectedProductId ||
+      product.name.trim().toLowerCase() === search.trim().toLowerCase()
+  )?.unit ?? "kg"
+
   const productMatches = useMemo(() => {
     const term = normalizeText(search)
 
@@ -160,7 +179,7 @@ export default function EntradasPage() {
       return []
     }
 
-    return products
+    return departmentProducts
       .filter((product) => {
         const searchable = normalizeText(
           [
@@ -173,7 +192,7 @@ export default function EntradasPage() {
         return searchable.includes(term)
       })
       .slice(0, 10)
-  }, [products, search, selectedProductId])
+  }, [departmentProducts, search, selectedProductId])
 
   const merchandiseSubtotal = useMemo(
     () =>
@@ -218,26 +237,33 @@ export default function EntradasPage() {
     }
 
     if (!Number.isFinite(quantity) || quantity <= 0) {
-      setError("Escribe una cantidad válida de kilos.")
+      setError("Escribe una cantidad valida.")
       return
     }
 
     if (!Number.isFinite(unitCost) || unitCost < 0) {
-      setError("Escribe un costo válido por kilo.")
+      setError("Escribe un costo valido por unidad.")
       return
     }
 
     let product =
-      products.find(
+      departmentProducts.find(
         (item) => item.id === selectedProductId,
       ) ??
-      products.find(
+      departmentProducts.find(
         (item) =>
           normalizeText(item.name) ===
           normalizeText(search),
       )
 
     if (!product) {
+      if (department === "abarrotes") {
+        setError(
+          "Primero crea el producto desde Ajustes de Abarrotes y selecciona su unidad."
+        )
+        return
+      }
+
       const newProductName = search.trim()
 
       const confirmed = window.confirm(
@@ -297,6 +323,7 @@ export default function EntradasPage() {
       }
 
       product = {
+        retail_department: "verduleria",
         id: createdProduct.id,
         sku: createdProduct.sku,
         name: createdProduct.name,
@@ -323,12 +350,21 @@ export default function EntradasPage() {
     }
 
     if (!Number.isFinite(quantity) || quantity <= 0) {
-      setError("Escribe una cantidad válida de kilos.")
+      setError("Escribe una cantidad valida.")
       return
     }
 
     if (!Number.isFinite(unitCost) || unitCost < 0) {
-      setError("Escribe un costo válido por kilo.")
+      setError("Escribe un costo valido por unidad.")
+      return
+    }
+
+    const fractional = [
+      "kg", "kilo", "kilogramo", "litro", "l", "lt"
+    ].includes(product.unit.trim().toLowerCase())
+
+    if (!fractional && !Number.isInteger(quantity)) {
+      setError("Este producto se registra en unidades completas.")
       return
     }
 
@@ -536,6 +572,41 @@ export default function EntradasPage() {
             </button>
           </div>
 
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {[
+              ["verduleria", "Verduleria"],
+              ["abarrotes", "Abarrotes"]
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => {
+                  setDepartment(value)
+                  setSearch("")
+                  setSelectedProductId("")
+                  setDraftQuantity("")
+                  setDraftCost("")
+                }}
+                className={`rounded-xl px-4 py-2.5 text-sm font-semibold ${
+                  department === value
+                    ? "bg-[#102019] text-white"
+                    : "border bg-white text-slate-600"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+
+            {department === "abarrotes" && (
+              <a
+                href="/productos/abarrotes"
+                className="rounded-xl border px-4 py-2.5 text-sm font-semibold text-[#1f6a3a]"
+              >
+                Nuevo producto de abarrotes
+              </a>
+            )}
+          </div>
+
           <div className="mt-5 grid gap-3 lg:grid-cols-[minmax(280px,1fr)_150px_180px_130px]">
             <div className="relative">
               <p className="mb-1.5 text-xs font-medium text-slate-500">
@@ -552,7 +623,7 @@ export default function EntradasPage() {
                     setSearch(event.target.value)
                     setSelectedProductId("")
                   }}
-                  placeholder="Escribe papa, limón, cebolla..."
+                  placeholder="Buscar producto..."
                   className="h-11 w-full rounded-xl border border-[#dce2d9] pl-10 pr-3 text-sm outline-none focus:border-[#1f6a3a] focus:ring-4 focus:ring-[#1f6a3a]/10"
                 />
               </div>
@@ -588,7 +659,7 @@ export default function EntradasPage() {
 
             <div>
               <p className="mb-1.5 text-xs font-medium text-slate-500">
-                Kilos
+                Cantidad ({entryUnit})
               </p>
               <Input
                 type="number"
@@ -605,7 +676,7 @@ export default function EntradasPage() {
 
             <div>
               <p className="mb-1.5 text-xs font-medium text-slate-500">
-                Costo por kilo
+                Costo por {entryUnit}
               </p>
               <Input
                 type="number"
@@ -654,7 +725,7 @@ export default function EntradasPage() {
 
               <div>
                 <p className="mb-1.5 text-xs text-slate-500">
-                  Kilos
+                  Cantidad ({item.unit})
                 </p>
                 <div className="flex gap-2">
                   <button
@@ -701,7 +772,7 @@ export default function EntradasPage() {
 
               <div>
                 <p className="mb-1.5 text-xs text-slate-500">
-                  Costo por kilo
+                  Costo por {item.unit}
                 </p>
                 <Input
                   type="number"

@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { OrderNotificationBadge } from "@/components/orders/order-notification-badge"
 
@@ -79,6 +79,13 @@ const menu: MenuItem[] = [
     name: "Restaurante",
     href: "/restaurante",
     icon: Store,
+    roles: ["admin", "cashier"],
+    section: "Ventas",
+  },
+  {
+    name: "Abarrotes",
+    href: "/punto-de-venta?department=abarrotes",
+    icon: ShoppingCart,
     roles: ["admin", "cashier"],
     section: "Ventas",
   },
@@ -406,9 +413,13 @@ export function AppShell({
                   const Icon = item.icon
 
                   const active =
-                    item.href === "/"
-                      ? pathname === "/"
-                      : pathname.startsWith(item.href)
+                    item.href === "/punto-de-venta?department=abarrotes"
+                      ? pathname === "/punto-de-venta" && title === "Abarrotes"
+                      : item.href === "/punto-de-venta"
+                        ? pathname === "/punto-de-venta" && title !== "Abarrotes"
+                        : item.href === "/"
+                          ? pathname === "/"
+                          : pathname.startsWith(item.href)
 
                   return (
                     <Link

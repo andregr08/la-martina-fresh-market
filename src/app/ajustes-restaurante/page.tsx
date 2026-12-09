@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import {
   useCallback,
@@ -821,6 +821,13 @@ export default function AjustesRestaurantePage() {
           className="rounded-xl bg-[#102019] px-4 py-2.5 text-sm font-semibold text-white"
         >
           Restaurante
+        </a>
+
+        <a
+          href="/productos/abarrotes"
+          className="rounded-xl border border-[#dce2d9] bg-white px-4 py-2.5 text-sm font-semibold text-slate-600"
+        >
+          Abarrotes
         </a>
       </div>
 

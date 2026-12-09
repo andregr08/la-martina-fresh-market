@@ -1,5 +1,8 @@
 "use client"
 
+import { useRouter, useSearchParams } from "next/navigation"
+import { Suspense } from "react"
+
 import {
   useCallback,
   useEffect,
@@ -33,6 +36,7 @@ import { useBusinessSettings } from "@/hooks/use-business-settings"
 import { createClient } from "@/lib/supabase/client"
 
 type Product = {
+  retail_department: string
   id: string
   sku: string | null
   name: string
@@ -111,6 +115,15 @@ function ProductSaleCard({
   inCartQuantity,
   onAdd,
 }: ProductSaleCardProps) {
+  const isWeight = ["kg", "kilo", "kilogramo"].includes(
+    product.unit.trim().toLowerCase()
+  )
+
+  const isFractional =
+    isWeight || ["litro", "l", "lt"].includes(
+      product.unit.trim().toLowerCase()
+    )
+
   const [mode, setMode] = useState<WeightMode>("kg")
   const [amount, setAmount] = useState("1")
 
@@ -119,12 +132,14 @@ function ProductSaleCard({
   const numericAmount = Math.max(Number(amount || 0), 0)
 
   const quantityKg =
-    mode === "g"
+    isWeight && mode === "g"
       ? numericAmount / 1000
       : numericAmount
 
   const increment = mode === "g" ? 50 : 1
-  const minimum = mode === "g" ? 50 : 0.001
+  const minimum = !isFractional
+    ? 1
+    : mode === "g" && isWeight ? 50 : 0.001
 
   const unavailable =
     stock <= 0 ||
@@ -153,6 +168,7 @@ function ProductSaleCard({
     if (
       unavailable ||
       quantityKg <= 0 ||
+      (!isFractional && !Number.isInteger(quantityKg)) ||
       exceedsStock
     ) {
       return
@@ -210,6 +226,7 @@ function ProductSaleCard({
         </p>
       </div>
 
+      {isWeight && (
       <div className="mt-4 grid min-w-0 w-full grid-cols-2 gap-1 rounded-xl bg-[#f5f7f3] p-1">
         <button
           type="button"
@@ -236,6 +253,8 @@ function ProductSaleCard({
         </button>
       </div>
 
+      )}
+
       <div className="mt-3 flex min-w-0 w-full items-center gap-2">
         <button
           type="button"
@@ -254,7 +273,7 @@ function ProductSaleCard({
           <input
             type="number"
             min={minimum}
-            step={mode === "g" ? 50 : 0.001}
+            step={!isFractional ? 1 : mode === "g" ? 50 : 0.001}
             value={amount}
             disabled={unavailable}
             onChange={(event) =>
@@ -269,7 +288,7 @@ function ProductSaleCard({
           />
 
           <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
-            {mode}
+            {isWeight ? mode : product.unit}
           </span>
         </div>
 
@@ -287,7 +306,7 @@ function ProductSaleCard({
         </button>
       </div>
 
-      {mode === "g" &&
+      {isWeight && mode === "g" &&
         numericAmount > 0 && (
           <p className="mt-2 text-center text-xs text-slate-400">
             {formatQuantity(numericAmount)} g ={" "}
@@ -322,6 +341,32 @@ function ProductSaleCard({
 }
 
 export default function PuntoDeVentaPage() {
+  return (
+    <Suspense fallback={<div className="p-6">Cargando...</div>}>
+      <SharedPointOfSale />
+    </Suspense>
+  )
+}
+
+function SharedPointOfSale() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+
+  const abarrotes =
+    searchParams.get("department") === "abarrotes"
+
+  function switchDepartment() {
+    if (submitting) return
+
+    setSearch("")
+    setCategory("")
+
+    router.push(
+      abarrotes
+        ? "/punto-de-venta"
+        : "/punto-de-venta?department=abarrotes"
+    )
+  }
   const supabase = useMemo(() => createClient(), [])
   const { settings } = useBusinessSettings()
 
@@ -380,6 +425,7 @@ export default function PuntoDeVentaPage() {
         unit,
         sale_price,
         current_stock,
+        retail_department,
         category:categories (
           name
         )
@@ -526,6 +572,10 @@ export default function PuntoDeVentaPage() {
 
       const url = new URL(window.location.href)
       url.searchParams.delete("restore_mixed")
+
+      if (draft.department === "abarrotes") {
+        url.searchParams.set("department", "abarrotes")
+      }
       window.history.replaceState({}, "", url.toString())
 
     } catch {
@@ -541,6 +591,7 @@ export default function PuntoDeVentaPage() {
         "lm_mixed_cart",
         JSON.stringify({
           cart,
+          department: abarrotes ? "abarrotes" : "verduleria",
           discount,
           cashReceived,
           paymentMethod,
@@ -590,15 +641,24 @@ export default function PuntoDeVentaPage() {
     }
   }, [supabase, selectedOrders.length, submitting])
 
+  const departmentProducts = useMemo(
+    () => products.filter((product) =>
+      abarrotes
+        ? product.retail_department === "abarrotes"
+        : product.retail_department !== "abarrotes"
+    ),
+    [products, abarrotes]
+  )
+
   const categories = useMemo(() => {
     const values = new Set(
-      products
+      departmentProducts
         .map((product) => product.category?.name)
         .filter((value): value is string => Boolean(value)),
     )
 
     return Array.from(values).sort()
-  }, [products])
+  }, [departmentProducts])
 
   useEffect(() => {
     if (categories.length > 0 && !categories.includes(category)) {
@@ -613,7 +673,7 @@ export default function PuntoDeVentaPage() {
   const filteredProducts = useMemo(() => {
     const value = search.trim().toLowerCase()
 
-    return products.filter((product) => {
+    return departmentProducts.filter((product) => {
       const matchesSearch =
         !value ||
         product.name.toLowerCase().includes(value) ||
@@ -625,7 +685,7 @@ export default function PuntoDeVentaPage() {
 
       return matchesSearch && matchesCategory
     })
-  }, [products, search, category])
+  }, [departmentProducts, search, category])
 
   const subtotal = useMemo(
     () =>
@@ -770,7 +830,7 @@ export default function PuntoDeVentaPage() {
       setMessage(
         `${formatQuantity(
           quantityKg,
-        )} kg de ${product.name} agregado a la venta.`,
+        )} ${product.unit} de ${product.name} agregado a la venta.`,
       )
     }, 0)
   }
@@ -783,10 +843,28 @@ export default function PuntoDeVentaPage() {
       current.map((item) => {
         if (item.product_id !== productId) return item
 
-        const safeValue = Math.max(
-          0.001,
-          Math.min(value, item.available_stock),
-        )
+        const fractional = [
+          "kg", "kilo", "kilogramo", "litro", "l", "lt"
+        ].includes(item.unit.trim().toLowerCase())
+
+        if (!Number.isFinite(value)) return item
+
+        if (!fractional && item.available_stock < 1) {
+          return item
+        }
+
+        const safeValue = fractional
+          ? Math.max(
+              0.001,
+              Math.min(value, item.available_stock)
+            )
+          : Math.max(
+              1,
+              Math.min(
+                Math.round(value),
+                Math.floor(item.available_stock)
+              )
+            )
 
         return {
           ...item,
@@ -830,7 +908,7 @@ export default function PuntoDeVentaPage() {
     if (submitting || mixedBusyRef.current) return
 
     if (cart.length === 0 && selectedOrders.length > 0) {
-      setError("Agrega productos de verduleria para la venta mixta. Para cobrar solo restaurante, utiliza Pedidos.")
+      setError("Agrega productos de verduleria o abarrotes para la venta mixta. Para cobrar solo restaurante, utiliza Pedidos.")
       return
     }
 
@@ -979,7 +1057,7 @@ export default function PuntoDeVentaPage() {
 
   return (
     <AppShell
-      title="Punto de venta"
+      title={abarrotes ? "Abarrotes" : "Punto de venta"}
       description="Venta rápida al público general."
     >
       {error && (
@@ -1107,6 +1185,18 @@ export default function PuntoDeVentaPage() {
             >
               <Plus className="h-4 w-4" />
               Agregar platillos del restaurante
+            </button>
+
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={switchDepartment}
+              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#1f6a3a] font-semibold text-[#1f6a3a] disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" />
+              {abarrotes
+                ? "Agregar productos de verduleria"
+                : "Agregar productos de abarrotes"}
             </button>
 {showMixedOrders && (
               <div className="mt-3 max-h-60 space-y-2 overflow-y-auto rounded-xl border border-[#dfe4dc] p-3">
@@ -1273,7 +1363,7 @@ export default function PuntoDeVentaPage() {
                         onClick={() =>
                           updateQuantity(
                             item.product_id,
-                            item.quantity - 0.1,
+                            item.quantity - (["kg", "litro", "l", "lt"].includes(item.unit.toLowerCase()) ? 0.1 : 1),
                           )
                         }
                         className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#dfe4dc]"
@@ -1301,7 +1391,7 @@ export default function PuntoDeVentaPage() {
                         onClick={() =>
                           updateQuantity(
                             item.product_id,
-                            item.quantity + 0.1,
+                            item.quantity + (["kg", "litro", "l", "lt"].includes(item.unit.toLowerCase()) ? 0.1 : 1),
                           )
                         }
                         className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#dfe4dc]"

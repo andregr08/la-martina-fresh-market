@@ -104,6 +104,7 @@ export default function AjustesInventarioPage() {
           .from("products")
           .select("id, sku, name, unit, current_stock, sale_price")
           .eq("active", true)
+          .neq("retail_department", "abarrotes")
           .order("name"),
 
         supabase
@@ -360,6 +361,13 @@ export default function AjustesInventarioPage() {
           className="rounded-xl border border-[#dce2d9] bg-white px-4 py-2.5 text-sm font-semibold text-slate-600"
         >
           Restaurante
+        </a>
+
+        <a
+          href="/productos/abarrotes"
+          className="rounded-xl border border-[#dce2d9] bg-white px-4 py-2.5 text-sm font-semibold text-slate-600"
+        >
+          Abarrotes
         </a>
       </div>
 
