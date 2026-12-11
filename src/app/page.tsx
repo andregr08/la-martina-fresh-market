@@ -22,6 +22,8 @@ import {
   WalletCards,
 } from "lucide-react"
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
   Line,
   LineChart,
@@ -236,6 +238,564 @@ function StatCard({
           {subtitle}
         </p>
       )}
+    </article>
+  )
+}
+
+
+type HourlySale = {
+  hour_slot: number
+  label: string
+  total: number
+  restaurante: number
+  verduleria: number
+  abarrotes: number
+  sin_clasificar: number
+  operaciones: number
+}
+
+function HourlySalesChart() {
+  const [client] = useState(() => createClient())
+
+  const [period, setPeriod] = useState("all")
+
+  const [department, setDepartment] = useState<
+    "total" | "restaurante" | "verduleria" | "abarrotes"
+  >("total")
+
+  const [data, setData] = useState<HourlySale[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let active = true
+    let running = false
+
+    async function load() {
+      if (running) return
+      running = true
+
+      try {
+        const response = await client.rpc(
+          "get_hourly_sales",
+          { p_period: period }
+        )
+
+        if (!active) return
+
+        if (response.error) {
+          setError(response.error.message)
+          return
+        }
+
+        setError("")
+        setData((response.data ?? []) as HourlySale[])
+      } catch {
+        if (active) {
+          setError("No se pudieron consultar las ventas.")
+        }
+      } finally {
+        running = false
+        if (active) setLoading(false)
+      }
+    }
+
+    setLoading(true)
+    setData([])
+    void load()
+
+    const timer = window.setInterval(() => {
+      void load()
+    }, 30000)
+
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [client, period])
+
+  const hourlyData = data.map((item) => ({
+    ...item,
+    amount: Number(item[department] || 0),
+  }))
+
+  const total = hourlyData.reduce(
+    (sum, item) => sum + item.amount,
+    0
+  )
+
+  const peak = [...hourlyData].sort(
+    (a, b) => b.amount - a.amount
+  )[0]
+
+  const emptyHours = hourlyData.filter(
+    (item) => item.amount === 0
+  ).length
+
+  const hourRange = (hour: number) =>
+    `${String(hour).padStart(2, "0")}:00 - ${
+      String(hour + 1).padStart(2, "0")
+    }:00`
+
+  return (
+    <section className="rounded-[24px] border border-[#dde2da] bg-white p-6 shadow-sm">
+      <p className="text-sm font-medium text-slate-500">
+        Rendimiento comercial
+      </p>
+
+      <h2 className="mt-1 text-xl font-semibold text-[#172018]">
+        Ventas por horario
+      </h2>
+
+      <p className="mt-1 text-xs text-slate-500">
+        Horario comercial: 08:00 a 20:00.
+        Actualizacion automatica cada 30 segundos.
+      </p>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        {[
+          ["today", "Hoy"],
+          ["week", "7 dias"],
+          ["month", "Este mes"],
+          ["all", "Todo el historial"],
+        ].map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setPeriod(value)}
+            className={`rounded-xl px-3 py-2 text-sm font-medium ${
+              period === value
+                ? "bg-[#102019] text-white"
+                : "bg-[#eef3ed] text-slate-600"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {([
+          ["total", "Total"],
+          ["restaurante", "Restaurante"],
+          ["verduleria", "Verduleria"],
+          ["abarrotes", "Abarrotes"],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setDepartment(value)}
+            className={`rounded-xl px-3 py-2 text-sm ${
+              department === value
+                ? "bg-[#1f6a3a] text-white"
+                : "border border-[#dde2da] text-slate-600"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {error ? (
+        <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </p>
+      ) : loading ? (
+        <p className="py-12 text-center text-sm text-slate-500">
+          Calculando ventas por horario...
+        </p>
+      ) : (
+        <>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl bg-[#eef3ed] p-4">
+              <p className="text-xs text-slate-500">
+                Ventas en horario comercial
+              </p>
+              <p className="mt-1 text-xl font-semibold">
+                {preciseMoney(total)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#eef3ed] p-4">
+              <p className="text-xs text-slate-500">
+                Horario con mayores ventas
+              </p>
+              <p className="mt-1 text-xl font-semibold">
+                {peak && peak.amount > 0
+                  ? hourRange(peak.hour_slot)
+                  : "Sin ventas"}
+              </p>
+              <p className="text-xs text-slate-500">
+                {preciseMoney(peak?.amount ?? 0)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#eef3ed] p-4">
+              <p className="text-xs text-slate-500">
+                Bloques sin ventas
+              </p>
+              <p className="mt-1 text-xl font-semibold">
+                {emptyHours} de 12
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 h-[330px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={hourlyData}>
+                <CartesianGrid
+                  strokeDasharray="4 4"
+                  vertical={false}
+                  stroke="#e6ebe3"
+                />
+
+                <XAxis
+                  dataKey="label"
+                  tickLine={false}
+                  axisLine={false}
+                  interval={0}
+                  tick={{ fontSize: 10 }}
+                />
+
+                <YAxis
+                  tickFormatter={(value) =>
+                    `$${Number(value).toLocaleString("es-MX")}`
+                  }
+                  tickLine={false}
+                  axisLine={false}
+                />
+
+                <Tooltip
+                  formatter={(value) => [
+                    preciseMoney(Number(value)),
+                    "Ventas",
+                  ]}
+                />
+
+                <Bar
+                  dataKey="amount"
+                  fill="#1f6a3a"
+                  radius={[6, 6, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#f8f9f6] text-slate-500">
+                <tr>
+                  <th className="p-3">Horario</th>
+                  <th className="p-3 text-right">
+                    Ventas
+                  </th>
+                  <th className="p-3 text-right">
+                    % del total
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-[#edf0eb]">
+                {hourlyData.map((item) => (
+                  <tr key={item.hour_slot}>
+                    <td className="p-3">
+                      {hourRange(item.hour_slot)}
+                    </td>
+                    <td className="p-3 text-right font-medium">
+                      {preciseMoney(item.amount)}
+                    </td>
+                    <td className="p-3 text-right text-slate-500">
+                      {total > 0
+                        ? ((item.amount / total) * 100).toFixed(1)
+                        : "0.0"}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+
+function MinuteSalesChart({
+  period,
+}: {
+  period: Period
+}) {
+  const [client] = useState(() => createClient())
+  const [history, setHistory] = useState(false)
+  const [records, setRecords] = useState<
+    { sold_at: string; total: number }[]
+  >([])
+  const [loadingMinutes, setLoadingMinutes] = useState(true)
+  const [minuteError, setMinuteError] = useState("")
+
+  useEffect(() => {
+    let active = true
+    let running = false
+
+    async function loadMinutes() {
+      if (running) return
+      running = true
+
+      try {
+        const result: {
+          sold_at: string
+          total: number
+        }[] = []
+
+        const pageSize = 500
+        let offset = 0
+
+        while (active) {
+          let query = client
+            .from("sales")
+            .select("id, sold_at, total")
+            .eq("status", "completed")
+            .order("sold_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(offset, offset + pageSize - 1)
+
+          if (!history) {
+            query = query.gte(
+              "sold_at",
+              getStartDate(period).toISOString()
+            )
+          }
+
+          const { data, error } = await query
+
+          if (error) throw error
+
+          result.push(...(data ?? []))
+
+          if (!data || data.length < pageSize) break
+
+          offset += pageSize
+        }
+
+        if (active) {
+          setRecords(result)
+          setMinuteError("")
+        }
+      } catch (error) {
+        if (active) {
+          setMinuteError(
+            error instanceof Error
+              ? error.message
+              : "No se pudieron consultar las ventas."
+          )
+        }
+      } finally {
+        running = false
+        if (active) setLoadingMinutes(false)
+      }
+    }
+
+    setLoadingMinutes(true)
+    setRecords([])
+
+    void loadMinutes()
+
+    const timer = window.setInterval(() => {
+      void loadMinutes()
+    }, 30000)
+
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [client, period, history])
+
+  const formatMinute = (value: number) => {
+    const hour = Math.floor(value / 60)
+    const minute = value % 60
+
+    return (
+      String(hour).padStart(2, "0") +
+      ":" +
+      String(minute).padStart(2, "0")
+    )
+  }
+
+  const minuteData = useMemo(() => {
+    const grouped = new Map<number, {
+      sales: number
+      count: number
+    }>()
+
+    const formatter = new Intl.DateTimeFormat("es-MX", {
+      timeZone: "America/Mexico_City",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+
+    records.forEach((sale) => {
+      const parts = formatter.formatToParts(
+        new Date(sale.sold_at)
+      )
+
+      const hour = Number(
+        parts.find((p) => p.type === "hour")?.value
+      )
+
+      const minute = Number(
+        parts.find((p) => p.type === "minute")?.value
+      )
+
+      const key = hour * 60 + minute
+
+      if (key < 480 || key > 1200) return
+
+      const current = grouped.get(key) ?? {
+        sales: 0,
+        count: 0,
+      }
+
+      current.sales += Number(sale.total || 0)
+      current.count += 1
+
+      grouped.set(key, current)
+    })
+
+    return Array.from({ length: 721 }, (_, index) => {
+      const minute = 480 + index
+      const current = grouped.get(minute)
+
+      return {
+        minute,
+        sales: Number(
+          (current?.sales ?? 0).toFixed(2)
+        ),
+        count: current?.count ?? 0,
+      }
+    })
+  }, [records])
+
+  const minuteTotal = minuteData.reduce(
+    (sum, item) => sum + item.sales,
+    0
+  )
+
+  return (
+    <article className="rounded-[24px] border border-[#dde2da] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,18,0.04),0_8px_24px_rgba(16,24,18,0.04)]">
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-slate-500">
+            Rendimiento por horario
+          </p>
+
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#172018]">
+            Evolución de ventas por hora
+          </h2>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setHistory(!history)}
+            className="rounded-xl border border-[#dde2da] px-3 py-2 text-xs font-medium text-slate-600"
+          >
+            {history
+              ? "Todo el historial"
+              : "Periodo seleccionado"}
+          </button>
+
+          <div className="rounded-xl bg-[#e8f3eb] px-3 py-2 text-sm font-semibold text-[#1f6a3a]">
+            {preciseMoney(minuteTotal)}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 h-[330px]">
+        {minuteError ? (
+          <div className="flex h-full items-center justify-center text-sm text-red-600">
+            {minuteError}
+          </div>
+        ) : loadingMinutes ? (
+          <div className="flex h-full items-center justify-center text-sm text-slate-500">
+            Calculando ventas...
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={minuteData}>
+
+              <CartesianGrid
+                strokeDasharray="4 4"
+                vertical={false}
+                stroke="#e6ebe3"
+              />
+
+              <XAxis
+                dataKey="minute"
+                type="number"
+                domain={[480, 1200]}
+                ticks={[
+                  480, 540, 600, 660,
+                  720, 780, 840, 900,
+                  960, 1020, 1080, 1140, 1200
+                ]}
+                tickFormatter={formatMinute}
+                tickLine={false}
+                axisLine={false}
+                tick={{
+                  fill: "#7a857b",
+                  fontSize: 12,
+                }}
+              />
+
+              <YAxis
+                tickFormatter={(value) =>
+                  `$${Number(value).toLocaleString("es-MX")}`
+                }
+                tickLine={false}
+                axisLine={false}
+                tick={{
+                  fill: "#7a857b",
+                  fontSize: 12,
+                }}
+              />
+
+              <Tooltip
+                labelFormatter={(value) =>
+                  formatMinute(Number(value))
+                }
+                formatter={(value) => [
+                  preciseMoney(Number(value)),
+                  "Ventas",
+                ]}
+                contentStyle={{
+                  borderRadius: "14px",
+                  border: "1px solid #dde2da",
+                  boxShadow:
+                    "0 12px 30px rgba(16,24,18,.10)",
+                }}
+              />
+
+              <Line
+                type="linear"
+                dataKey="sales"
+                stroke="#1f6a3a"
+                strokeWidth={2}
+                dot={false}
+                activeDot={{
+                  r: 5,
+                  fill: "#1f6a3a",
+                  strokeWidth: 2,
+                }}
+                isAnimationActive={false}
+              />
+
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </div>
     </article>
   )
 }
@@ -835,6 +1395,10 @@ export default function DashboardPage() {
               </div>
             </article>
           </section>
+
+          <HourlySalesChart />
+
+          <MinuteSalesChart period={period} />
 
           <section className="grid gap-6 xl:grid-cols-2">
             <article className="rounded-[24px] border border-[#dde2da] bg-white shadow-[0_1px_2px_rgba(16,24,18,0.04),0_8px_24px_rgba(16,24,18,0.04)]">
