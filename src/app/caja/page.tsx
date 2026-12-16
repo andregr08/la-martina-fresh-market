@@ -289,9 +289,13 @@ export default function CajaPage() {
 
     const expectedCash =
       Number(openRegister.opening_amount || 0) +
-      cashSales -
-      cashExpenses -
-      refunds
+      (movementsResponse.data ?? []).reduce((sum, m) => {
+        if (m.payment_method !== "cash") return sum
+        const amount = Number(m.amount || 0)
+        if (["sale", "income"].includes(m.movement_type)) return sum + amount
+        if (["expense", "withdrawal", "refund"].includes(m.movement_type)) return sum - amount
+        return sum
+      }, 0)
 
     setSummary({
       cash_register_id: openRegister.id,

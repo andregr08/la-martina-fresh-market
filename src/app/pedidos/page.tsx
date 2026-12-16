@@ -197,6 +197,8 @@ export default function PedidosPage() {
     >("cash")
 
   const [discount, setDiscount] = useState("")
+  const [tip, setTip] = useState("")
+  const [tipMethod, setTipMethod] = useState<"cash" | "card" | "transfer">("cash")
 
   const [cashReceived, setCashReceived] =
     useState("")
@@ -378,6 +380,18 @@ export default function PedidosPage() {
     ).toFixed(2)
   )
 
+  const tipAmount = Number(tip || 0)
+
+  const validTip =
+    Number.isFinite(tipAmount) &&
+    tipAmount >= 0 &&
+    tipAmount <= 999999 &&
+    Math.abs(tipAmount * 100 - Math.round(tipAmount * 100)) < 0.000001
+
+  const chargedTotal = Number(
+    (checkoutTotal + (validTip ? tipAmount : 0)).toFixed(2)
+  )
+
   const cashAmount =
     Number(cashReceived) || 0
 
@@ -387,7 +401,7 @@ export default function PedidosPage() {
       ? Math.max(
           0,
           cashAmount -
-            checkoutTotal,
+            chargedTotal,
         )
       : 0
 
@@ -455,6 +469,11 @@ export default function PedidosPage() {
     if (unpaidGroup(group).orders.length === 0) return
     setCheckoutKey(group.key)
     setDiscount("")
+    setTip("")
+    setTipMethod("cash")
+    setSplitCash("")
+    setSplitCard("")
+    setSplitTransfer("")
     setPaymentMethod("cash")
     setCashReceived("")
     setError("")
@@ -513,6 +532,11 @@ export default function PedidosPage() {
       return
     }
 
+    if (!validTip) {
+      setError("La propina no es valida.")
+      return
+    }
+
     if (!validDiscount) {
       setError("El descuento no es valido.")
       return
@@ -521,7 +545,7 @@ export default function PedidosPage() {
     if (
       paymentMethod === "cash" &&
       cashAmount <
-        checkoutTotal
+        chargedTotal
     ) {
       setError(
         "El efectivo recibido es menor al total.",
@@ -611,6 +635,8 @@ export default function PedidosPage() {
       payments,
       expectedTotal,
       discount: discountAmount,
+      tip: tipAmount,
+      tipMethod: paymentMethod === "split" ? tipMethod : paymentMethod,
       notes,
     })
 
@@ -628,13 +654,17 @@ export default function PedidosPage() {
     try {
       const { data, error: saleError } =
         await supabase.rpc(
-          "register_atomic_order_sale_discounted",
+          "register_atomic_order_sale_with_tip",
           {
             p_order_ids: orderIds,
             p_payment_method: paymentMethod,
             p_request_id: chargeRequestRef.current.id,
             p_expected_total: expectedTotal,
             p_discount: discountAmount,
+      tip: tipAmount,
+      tipMethod: paymentMethod === "split" ? tipMethod : paymentMethod,
+            p_tip: tipAmount,
+            p_tip_method: paymentMethod === "split" ? tipMethod : paymentMethod,
             p_payments: payments,
             p_notes: notes,
           }
@@ -668,6 +698,8 @@ export default function PedidosPage() {
     }
 
     setCheckoutKey(null)
+    setTip("")
+    setTipMethod("cash")
     setCashReceived("")
     setSplitCash("")
     setSplitCard("")
@@ -1327,7 +1359,58 @@ export default function PedidosPage() {
               </div>
             )}
 
-                        {paymentMethod === "split" && (
+                        <div className="mt-4">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Propina ($) - Opcional
+              </label>
+
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                value={tip}
+                disabled={charging}
+                onChange={(event) => setTip(event.target.value)}
+                className="mt-2 h-12 w-full rounded-xl border border-[#dce2d9] px-3 outline-none focus:border-[#1f6a3a]"
+              />
+
+              {!validTip && (
+                <p className="mt-1 text-xs text-red-600">
+                  Introduce una propina valida.
+                </p>
+              )}
+
+              {paymentMethod === "split" && tipAmount > 0 && (
+                <select
+                  value={tipMethod}
+                  disabled={charging}
+                  onChange={(event) => setTipMethod(event.target.value as "cash" | "card" | "transfer")}
+                  className="mt-2 h-10 w-full rounded-xl border border-[#dce2d9] px-3"
+                >
+                  <option value="cash">Propina en efectivo</option>
+                  <option value="card">Propina con tarjeta</option>
+                  <option value="transfer">Propina por transferencia</option>
+                </select>
+              )}
+
+              <div className="mt-3 space-y-1 rounded-xl bg-[#eef3ed] p-3 text-sm">
+                <div className="flex justify-between">
+                  <span>Consumo</span>
+                  <span>{money(checkoutTotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Propina</span>
+                  <span>{money(validTip ? tipAmount : 0)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-[#1f6a3a]">
+                  <span>Total a cobrar</span>
+                  <span>{money(chargedTotal)}</span>
+                </div>
+              </div>
+            </div>
+
+            {paymentMethod === "split" && (
               <div className="mt-5 space-y-3 rounded-2xl border border-[#dce2d9] bg-[#f8f9f6] p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Dividir pago
@@ -1432,7 +1515,7 @@ export default function PedidosPage() {
 
 <button
               type="button"
-              disabled={charging || !validDiscount}
+              disabled={charging || !validDiscount || !validTip}
               onClick={() =>
                 void chargeGroup()
               }

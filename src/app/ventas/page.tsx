@@ -39,6 +39,8 @@ type Sale = {
   subtotal: number
   discount: number
   total: number
+  tip_amount: number
+  tip_method: string | null
   payment_method:
     | "cash"
     | "card"
@@ -170,6 +172,8 @@ export default function VentasPage() {
         subtotal,
         discount,
         total,
+        tip_amount,
+        tip_method,
         payment_method,
         status,
         payment_status,
@@ -243,6 +247,7 @@ export default function VentasPage() {
         if (sale.status === "completed") {
           totals.count += 1
           totals.sales += Number(sale.total || 0)
+          totals.tips += Number(sale.tip_amount || 0)
           totals.discounts += Number(
             sale.discount || 0,
           )
@@ -322,6 +327,7 @@ export default function VentasPage() {
         count: 0,
         sales: 0,
         discounts: 0,
+        tips: 0,
         cash: 0,
         card: 0,
         transfer: 0,
@@ -500,7 +506,7 @@ export default function VentasPage() {
       `Se devolverá la venta ${
         refundSale.folio
       } por ${money(
-        refundSale.total,
+        Number(refundSale.total) + Number(refundSale.tip_amount || 0),
       )}. ¿Deseas continuar?`,
     )
 
@@ -509,7 +515,7 @@ export default function VentasPage() {
     setRefunding(true)
 
     const { data, error: refundError } =
-      await supabase.rpc("refund_sale", {
+      await supabase.rpc("refund_sale_with_tip", {
         p_sale_id: refundSale.id,
         p_reason: refundReason.trim(),
         p_notes: refundNotes.trim() || null,
@@ -531,7 +537,7 @@ export default function VentasPage() {
         result.folio ?? refundSale.folio
       } fue devuelta por ${money(
         Number(
-          result.amount ?? refundSale.total,
+          result.amount ?? Number(refundSale.total) + Number(refundSale.tip_amount || 0),
         ),
       )}.`,
     )
@@ -579,7 +585,7 @@ export default function VentasPage() {
         </Button>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 print:hidden">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 print:hidden">
         <article className="rounded-2xl border border-[#dde2da] bg-white p-4 shadow-sm">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#e8f3eb] text-[#1f6a3a]">
             <TrendingUp className="h-5 w-5" />
@@ -641,6 +647,21 @@ export default function VentasPage() {
 
           <p className="mt-1 text-xs text-red-700">
             {summary.refundCount} operaciones
+          </p>
+        </article>
+
+        <article className="rounded-2xl border border-[#dde2da] bg-white p-4 shadow-sm">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#e8f3eb] text-[#1f6a3a]">
+            <WalletCards className="h-5 w-5" />
+          </div>
+          <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-500">
+            Total de propinas
+          </p>
+          <p className="mt-1 text-[24px] font-semibold text-[#1f6a3a]">
+            {money(summary.tips)}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Propinas de ventas completadas
           </p>
         </article>
       </section>
@@ -804,6 +825,11 @@ export default function VentasPage() {
 
                     <td className="px-6 py-4 font-semibold">
                       {money(sale.total)}
+                      {Number(sale.tip_amount || 0) > 0 && (
+                        <p className="text-xs font-medium text-[#1f6a3a]">
+                          Propina: {money(sale.tip_amount)}
+                        </p>
+                      )}
                     </td>
 
                     <td className="px-5 py-3.5">
@@ -820,7 +846,7 @@ export default function VentasPage() {
                         </button>
 
                         {sale.status === "completed" &&
-                         sale.payment_status === "paid" && (
+                         sale.payment_status === "paid" && Number(sale.tip_amount || 0) === 0 && (
                           <button
                             type="button"
                             onClick={() => openEditSale(sale)}
@@ -977,9 +1003,17 @@ export default function VentasPage() {
               </div>
 
               <div className="flex justify-between text-lg font-semibold">
-                <span>Total</span>
+                <span>Consumo</span>
+                <span>{money(selectedSale.total)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Propina</span>
+                <span>{money(selectedSale.tip_amount)}</span>
+              </div>
+              <div className="flex justify-between font-semibold">
+                <span>Total cobrado</span>
                 <span>
-                  {money(selectedSale.total)}
+                  {money(Number(selectedSale.total) + Number(selectedSale.tip_amount || 0))}
                 </span>
               </div>
 
@@ -1133,7 +1167,7 @@ export default function VentasPage() {
 
                 <p className="mt-1 text-sm text-slate-500">
                   Total a devolver:{" "}
-                  {money(refundSale.total)}
+                  {money(Number(refundSale.total) + Number(refundSale.tip_amount || 0))}
                 </p>
               </div>
 

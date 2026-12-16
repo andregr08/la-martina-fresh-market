@@ -44,6 +44,7 @@ type Sale = {
   folio: string
   total: number
   discount: number
+  tip_amount: number
   payment_method: string
   sold_at: string
   status: string
@@ -836,6 +837,7 @@ export default function DashboardPage() {
           folio,
           total,
           discount,
+          tip_amount,
           payment_method,
           sold_at,
           status
@@ -851,6 +853,7 @@ export default function DashboardPage() {
           folio,
           total,
           discount,
+          tip_amount,
           payment_method,
           sold_at,
           status
@@ -1205,6 +1208,13 @@ export default function DashboardPage() {
                 averageTicket,
                 previousAverageTicket,
               )}
+            />
+
+            <StatCard
+              title="Propinas del periodo"
+              value={money(sales.reduce((sum, sale) => sum + Number(sale.tip_amount || 0), 0))}
+              subtitle="No incluidas en ventas ni utilidad"
+              icon={WalletCards}
             />
 
             <StatCard

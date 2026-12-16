@@ -632,6 +632,20 @@ export default function CortesPage() {
               </button>
             </div>
 
+            {!detailLoading && (
+              <div className="m-5 rounded-xl bg-[#eef3ed] p-4">
+                <p className="text-sm font-medium text-[#1f6a3a]">
+                  Propinas recibidas en este corte
+                </p>
+                <p className="mt-1 text-2xl font-semibold">
+                  {money(movements.filter((m) =>
+                    m.movement_type === "income" &&
+                    (m.description ?? "").startsWith("Propina - ")
+                  ).reduce((sum, m) => sum + Number(m.amount || 0), 0))}
+                </p>
+              </div>
+            )}
+
             {detailLoading ? (
               <div className="flex min-h-80 items-center justify-center">
                 <Loader2 className="h-7 w-7 animate-spin text-[#1f6a3a]" />
