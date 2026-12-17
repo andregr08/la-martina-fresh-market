@@ -174,8 +174,8 @@ const menu: MenuItem[] = [
     section: "Administración",
   },
   {
-    name: "Usuarios",
-    href: "/usuarios",
+    name: "Personal",
+    href: "/personal",
     icon: Users,
     roles: ["admin"],
     section: "Administración",

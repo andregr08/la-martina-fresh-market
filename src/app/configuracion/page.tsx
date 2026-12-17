@@ -22,6 +22,7 @@ import {
 } from "lucide-react"
 
 import { AppShell } from "@/components/layout/app-shell"
+import UserAdministration from "@/components/user-administration"
 import {
   TicketBranding,
   TicketFooter,
@@ -555,6 +556,7 @@ export default function ConfiguracionPage() {
           </aside>
         </div>
       )}
+      <UserAdministration />
     </AppShell>
   )
 }
